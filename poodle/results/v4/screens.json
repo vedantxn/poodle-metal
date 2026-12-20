@@ -1,0 +1,154 @@
+{
+  "v4end": {
+    "note": "Prototypes only. Here policy 5 truncates a draft starting with EOS and 6 truncates before any draft EOS. The 49152 variant enlarges the shortlist.",
+    "ng31df7+n6+bs+top+late+policy=5+k=32768+split=4+mma=11": {
+      "prompts": 40,
+      "tps": 81.29182256606359,
+      "wall_ms": 706.9082917034393,
+      "drafted": 1827,
+      "kept": 1003,
+      "passed": 33,
+      "mismatches": [],
+      "binary_sha256": "5bccc63cbe48418579f278bf4aca44bb09a466b36874cb7f1f502ce24c744c90"
+    },
+    "ng31df7+n6+bs+top+late+policy=4+k=49152+split=4+mma=11": {
+      "prompts": 40,
+      "tps": 80.34394350318544,
+      "wall_ms": 713.7271625659196,
+      "drafted": 1855,
+      "kept": 1005,
+      "passed": 33,
+      "mismatches": [],
+      "binary_sha256": "5bccc63cbe48418579f278bf4aca44bb09a466b36874cb7f1f502ce24c744c90"
+    },
+    "ng31df7+n6+bs+top+late+policy=6+k=32768+split=4+mma=11": {
+      "prompts": 40,
+      "tps": 80.43591065138816,
+      "wall_ms": 709.1124489495996,
+      "drafted": 1646,
+      "kept": 1003,
+      "passed": 33,
+      "mismatches": [],
+      "binary_sha256": "5bccc63cbe48418579f278bf4aca44bb09a466b36874cb7f1f502ce24c744c90"
+    },
+    "ng31df7+n6+bs+top+late+policy=4+k=32768+split=4+mma=11": {
+      "prompts": 40,
+      "tps": 81.18284066132142,
+      "wall_ms": 706.311655222089,
+      "drafted": 1869,
+      "kept": 1003,
+      "passed": 33,
+      "mismatches": [],
+      "binary_sha256": "5bccc63cbe48418579f278bf4aca44bb09a466b36874cb7f1f502ce24c744c90"
+    }
+  },
+  "v4last": {
+    "note": "Prototype only. late=2 skips the last injection after verified EOS with no cache. Policy 5 here is still first-position EOS truncation.",
+    "ng31df7+n6+bs+top+late+policy=4+k=32768+split=4+mma=11+trace": {
+      "prompts": 40,
+      "tps": 80.65912802756344,
+      "wall_ms": 707.6813176536234,
+      "drafted": 1869,
+      "kept": 1003,
+      "passed": 33,
+      "mismatches": [],
+      "binary_sha256": "785134ca6ace01f1ef62e58373e8d2455dd8fdd338f4c85396fa4d5d8431a139"
+    },
+    "ng31df7+n6+bs+top+late=2+policy=5+k=32768+split=4+mma=11+trace": {
+      "prompts": 40,
+      "tps": 80.2775107092835,
+      "wall_ms": 712.8175197751261,
+      "drafted": 1827,
+      "kept": 1003,
+      "passed": 33,
+      "mismatches": [],
+      "binary_sha256": "785134ca6ace01f1ef62e58373e8d2455dd8fdd338f4c85396fa4d5d8431a139"
+    },
+    "ng31df7+n6+bs+top+late=2+policy=4+k=32768+split=4+mma=11+trace": {
+      "prompts": 40,
+      "tps": 80.4760982234417,
+      "wall_ms": 709.8098761503934,
+      "drafted": 1869,
+      "kept": 1003,
+      "passed": 33,
+      "mismatches": [],
+      "binary_sha256": "785134ca6ace01f1ef62e58373e8d2455dd8fdd338f4c85396fa4d5d8431a139"
+    }
+  },
+  "v4spell": {
+    "note": "Wide Metal only. Policy 5 adds word forms, 6 also adds punctuation. Mixed desktop load.",
+    "ng31df7+n6+bs+top+late+policy=6+k=32768+split=4+mma=14": {
+      "prompts": 40,
+      "tps": 67.77394536379933,
+      "wall_ms": 863.7727281529806,
+      "drafted": 1848,
+      "kept": 1006,
+      "passed": 33,
+      "mismatches": [],
+      "binary_sha256": "39176ba92d22778e680e1959d90d1ed8703f9657dc92b7deef24fc9e677c6892"
+    },
+    "ng31df7+n6+bs+top+late+policy=5+k=32768+split=4+mma=14": {
+      "prompts": 40,
+      "tps": 69.09836655149417,
+      "wall_ms": 846.2133562657982,
+      "drafted": 1855,
+      "kept": 1005,
+      "passed": 33,
+      "mismatches": [],
+      "binary_sha256": "39176ba92d22778e680e1959d90d1ed8703f9657dc92b7deef24fc9e677c6892"
+    },
+    "ng31df7+n6+bs+top+late+policy=4+k=32768+split=4+mma=11": {
+      "prompts": 40,
+      "tps": 67.14194422024433,
+      "wall_ms": 860.1158750228933,
+      "drafted": 1869,
+      "kept": 1003,
+      "passed": 33,
+      "mismatches": [],
+      "binary_sha256": "39176ba92d22778e680e1959d90d1ed8703f9657dc92b7deef24fc9e677c6892"
+    },
+    "ng31df7+n6+bs+top+late+policy=4+k=32768+split=4+mma=14": {
+      "prompts": 40,
+      "tps": 64.5311333541058,
+      "wall_ms": 897.2896531253355,
+      "drafted": 1869,
+      "kept": 1003,
+      "passed": 33,
+      "mismatches": [],
+      "binary_sha256": "39176ba92d22778e680e1959d90d1ed8703f9657dc92b7deef24fc9e677c6892"
+    }
+  },
+  "v4select": {
+    "note": "Wide and indexed Metal. Policy 5 adds word forms, 6 also adds punctuation. Mixed desktop load. Timings are exploratory.",
+    "ng31df7+n6+bs+top+late+policy=6+k=32768+split=4+mma=14": {
+      "prompts": 40,
+      "tps": 62.355505003890045,
+      "wall_ms": 940.779951098375,
+      "drafted": 1848,
+      "kept": 1006,
+      "passed": 33,
+      "mismatches": [],
+      "binary_sha256": "ef8415d3bd9ddf0d5bceaf07b5a5f359329e5934cb62ccfa65ac10dfa0c21de6"
+    },
+    "ng31df7+n6+bs+top+late+policy=5+k=32768+split=4+mma=14": {
+      "prompts": 40,
+      "tps": 64.01570328034958,
+      "wall_ms": 911.7072530541918,
+      "drafted": 1855,
+      "kept": 1005,
+      "passed": 33,
+      "mismatches": [],
+      "binary_sha256": "ef8415d3bd9ddf0d5bceaf07b5a5f359329e5934cb62ccfa65ac10dfa0c21de6"
+    },
+    "ng31df7+n6+bs+top+late+policy=4+k=32768+split=4+mma=11": {
+      "prompts": 40,
+      "tps": 52.42866882286556,
+      "wall_ms": 1207.5983167698723,
+      "drafted": 1869,
+      "kept": 1003,
+      "passed": 33,
+      "mismatches": [],
+      "binary_sha256": "ef8415d3bd9ddf0d5bceaf07b5a5f359329e5934cb62ccfa65ac10dfa0c21de6"
+    }
+  }
+}

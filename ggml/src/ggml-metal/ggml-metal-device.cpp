@@ -970,11 +970,14 @@ ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_mul_mv_mma(ggml_
     const char * name0 = ggml_is_poodle_project(op) ? "poodle" : ggml_type_name(tsrc0);
     static const int mode = getenv("POODLE_MMA") ? atoi(getenv("POODLE_MMA")) : 0;
     const auto * w = op->src[0];
+    if (mode == 14 && ggml_is_poodle_project(op) && tsrc0 == GGML_TYPE_Q6_K) {
+        name0 = "pdidx";
+    }
     if (mode && !ggml_is_poodle_project(op) && ggml_is_matrix(w) && ggml_is_matrix(op->src[1]) &&
         ggml_is_contiguous(w) && (w->ne[0] == 2560 || w->ne[0] == 9216 || w->ne[0] == 4096)) {
         // Only the explicit benchmark producer interleaves blocks at load time.
         const bool tile = mode == 3 && w->ne[1]%8 == 0 && strcmp(w->name, "poodle_interleave8") == 0;
-        if (mode == 11) {
+        if (mode == 11 || mode == 14) {
             // Every 144-byte Q4_K block stays aligned to a uint4. Q6_K
             // blocks have a two-byte stride alignment, checked by use_mma.
             if (tsrc0 == GGML_TYPE_Q4_K && (uintptr_t) w->data % 16 == 0) {
@@ -1057,6 +1060,17 @@ ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_mul_mm(ggml_meta
 
     const char * infix = direct ? "_tensor_direct" : (use_tensor ? "_tensor" : "");
     const char * suffix = prec_f32 ? "_prec_f32" : (prec_bf16 ? "_prec_bf16" : "");
+    // Poodle's wide verification and prefill batches can reuse the packed
+    // K-quant loaders. Only specialize the normal FP16 operand path.
+    static const int mode = getenv("POODLE_MMA") ? atoi(getenv("POODLE_MMA")) : 0;
+    const auto * w = op->src[0];
+    if (mode == 14 && !use_tensor && !prec_f32 && !prec_bf16 && !bc_inp &&
+            tsrc1 == GGML_TYPE_F32 && (tsrc0 == GGML_TYPE_Q4_K || tsrc0 == GGML_TYPE_Q6_K) &&
+            (w->ne[0] == 2560 || w->ne[0] == 4096 || w->ne[0] == 9216) &&
+            ggml_is_matrix(w) && ggml_is_matrix(op->src[1]) &&
+            ggml_is_contiguous(w) && (uintptr_t) w->data % 16 == 0) {
+        infix = "_pd";
+    }
     snprintf(base, 256, "kernel_mul_mm%s_%s_%s%s", infix, ggml_type_name(tsrc0), ggml_type_name(tsrc1), suffix);
     snprintf(name, 256, "%s_bci=%d_bco=%d_ne12=%d_ne13=%d_r2=%d_r3=%d",
              base, bc_inp, bc_out, ne12, ne13, r2, r3);

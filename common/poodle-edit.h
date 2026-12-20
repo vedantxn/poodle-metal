@@ -15,7 +15,8 @@ struct poodle_edit {
 
     static bool enabled(const common_params_speculative & spec) {
         const char * policy = std::getenv("POODLE_POLICY");
-        if (!policy || std::string_view(policy) != "4" ||
+        const std::string_view mode = policy ? policy : "";
+        if ((mode != "4" && mode != "5" && mode != "6") ||
                 spec.ngram_simple.size_m < 7 || spec.ngram_simple.size_m > 63 || spec.draft.n_max != 7) {
             return false;
         }

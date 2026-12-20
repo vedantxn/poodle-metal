@@ -809,3 +809,51 @@ void dequantize_tq2_0(device const block_tq2_0 * xb, short il, thread type4x4 & 
 
     reg = (type4x4) reg_f;
 }
+
+// Reuse the same K-quant unpacker for small and large matrix products.
+inline half2 poodle_1024_plus(ushort2 q) {
+    return as_type<half2>(q | 0x6400);
+}
+
+// Read each block header at 16-byte alignment. Each lane needs one
+// 6-bit scale and one offset, selected from the same three words.
+// Keep the stock low/high mask, fp16 division and FP32 arithmetic.
+inline void poodle_quad(device const block_q4_K * b, short i, thread float4x4 & w) {
+    const uint4 header = *(device const uint4 *) b;
+    const half2 dm = as_type<half2>(header.x);
+    const uint shift = 8*((i/2)%4);
+    const uint a = header.y >> shift;
+    const uint z = header.z >> shift;
+    const uint az = header.w >> shift;
+    const uint scale = i < 8 ? a & 63 : ((a >> 2) & 48) | (az & 15);
+    const uint bias  = i < 8 ? z & 63 : ((z >> 2) & 48) | ((az >> 4) & 15);
+    const bool hi = i & 2;
+    const float d = float(hi ? dm.x/16.h : dm.x)*scale;
+    const float m = float(dm.y)*bias;
+    const uint4 q = ((device const uint4 *) b->qs)[2*(i/4)+(i%2)] & (hi ? 0xf0f0f0f0u : 0x0f0f0f0fu);
+    FOR_UNROLL (short j = 0; j < 4; ++j) {
+        const ushort2 bits = as_type<ushort2>(q[j]);
+        const half2 even = poodle_1024_plus(bits & ushort2(255)) - 1024.h;
+        const half2 odd = poodle_1024_plus(bits >> 8) - 1024.h;
+        w[j] = float4(even.x, odd.x, even.y, odd.y)*d - m;
+    }
+}
+
+// Two 6-bit quants per 16-bit load. Switch the sign offset into
+// the fp16 magic-number conversion. All integers from -32 to 31 are
+// represented exactly, and the weight scale and product remain FP32.
+inline void poodle_unpack6_pair(device const block_q6_K * b, short i, thread float4x4 & w) {
+    device const ushort * l = (device const ushort *)(b->ql + 64*(i/8) + 32*((i/2)&1) + 16*(i&1));
+    device const ushort * h = (device const ushort *)(b->qh + 32*(i/8) + 16*(i&1));
+    const short g = (i/2)&3;
+    const float d = float(b->d)*float(b->scales[i]);
+    FOR_UNROLL (short j = 0; j < 4; ++j) {
+        const uint lo = as_type<uint>(ushort2(l[2*j], l[2*j+1]));
+        const uint hi = as_type<uint>(ushort2(h[2*j], h[2*j+1]));
+        const ushort2 q = as_type<ushort2>(((lo >> (g >= 2 ? 4 : 0)) & 0x0f0f0f0fu) |
+                             (((hi >> (2*g)) & 0x03030303u) << 4));
+        const half2 even = poodle_1024_plus(q & ushort2(63)) - 1056.h;
+        const half2 odd = poodle_1024_plus(q >> 8) - 1056.h;
+        w[j] = float4(even.x, odd.x, even.y, odd.y)*d;
+    }
+}

@@ -1052,6 +1052,10 @@ protected:
         const llama_model * model_dft = llama_get_model(ctx_dft);
         const llama_model * model_tgt = llama_get_model(ctx_tgt);
 
+        if (type == COMMON_SPECULATIVE_TYPE_DRAFT_DFLASH && n_seq == 1) {
+            poodle.index_forms(llama_model_get_vocab(model_tgt));
+        }
+
         target_layer_ids   = llama_model_target_layer_ids  (model_dft);
         target_layer_ids_n = llama_model_target_layer_ids_n(model_dft);
         GGML_ASSERT(target_layer_ids_n > 0 && "DFlash model has no target_layer_ids");

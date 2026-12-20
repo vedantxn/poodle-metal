@@ -6,6 +6,8 @@
 #include <algorithm>
 #include <array>
 #include <cstdlib>
+#include <string_view>
+#include <unordered_map>
 #include <vector>
 
 // Local, request-scoped shortlist. No learned data, cross-request state, or
@@ -22,6 +24,55 @@ struct poodle_draft {
     bool active = false;
     std::vector<llama_token> ids;
     std::vector<uint8_t> seen;
+
+    using neighbors = std::array<llama_token, 3>;
+    std::vector<neighbors> alternatives;
+    std::vector<llama_token> punctuation;
+
+    // GPT-style BPEs can encode the same word with or without a leading
+    // space or an identifier separator. Index these forms once per model.
+    static int strip_prefix(std::string_view & text) {
+        if (text.substr(0, 2) == "\xC4\xA0") {
+            text.remove_prefix(2);
+            return 1;
+        }
+        if (!text.empty() && text.front() == '_') {
+            text.remove_prefix(1);
+            return 2;
+        }
+        return 0;
+    }
+
+    void index_forms(const llama_vocab * vocab) {
+        const int policy = setting("POODLE_POLICY");
+        if ((policy != 5 && policy != 6) || !initial || fixed || !vocab ||
+                llama_vocab_n_tokens(vocab) != (int) seen.size()) {
+            return;
+        }
+        std::unordered_map<std::string_view, neighbors> groups;
+        groups.reserve(seen.size());
+        for (int id = 0; id < 248000; ++id) {
+            if (llama_vocab_is_control(vocab, id)) { continue; }
+            std::string_view word(llama_vocab_get_text(vocab, id));
+            const int kind = strip_prefix(word);
+            if (word.empty() || word.size() > 64) { continue; }
+            if (policy == 6 && word.size() <= 4 && std::all_of(word.begin(), word.end(), [](unsigned char ch) {
+                return (ch >= 33 && ch <= 47) || (ch >= 58 && ch <= 64) ||
+                       (ch >= 91 && ch <= 96) || (ch >= 123 && ch <= 126);
+            })) {
+                punctuation.push_back(id);
+            }
+            auto entry = groups.try_emplace(word, neighbors{-1, -1, -1});
+            entry.first->second[kind] = id;
+        }
+        alternatives.assign(seen.size(), neighbors{-1, -1, -1});
+        for (const auto & entry : groups) {
+            const auto & forms = entry.second;
+            for (auto id : forms) {
+                if (id >= 0) { alternatives[id] = forms; }
+            }
+        }
+    }
 
     static int setting(const char * name) {
         const char * value = std::getenv(name);
@@ -89,11 +140,21 @@ struct poodle_draft {
         for (int i = 248000; i < 248320; ++i) {
             add(i);
         }
+        const size_t first_context = ids.size();
         if (!fixed) {
             add(dp.id_last);
             for (auto it = dp.prompt->rbegin(); it != dp.prompt->rend() && (int) ids.size() < width/2; ++it) {
                 add(*it);
             }
+        }
+        if (!alternatives.empty()) {
+            const size_t stop = ids.size();
+            // Expand only actual context tokens. Reserve at least a quarter
+            // of the shortlist for the vocabulary rank prior and punctuation.
+            for (size_t i = first_context; i < stop && (int) ids.size() < width*3/4; ++i) {
+                for (auto form : alternatives[ids[i]]) { add(form); }
+            }
+            for (auto id : punctuation) { add(id); }
         }
         // Preserve roughly sequential weight access even for dynamic lists.
         const auto prefix = ids.size();

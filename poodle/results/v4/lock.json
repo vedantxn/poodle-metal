@@ -1,0 +1,27 @@
+{
+  "configs": {
+    "stock": "df7",
+    "v3": "ng31df7+n6+bs+top+late+policy=4+k=32768+split=4+mma=11",
+    "v4": "ng31df7+n6+bs+top+late+policy=5+k=32768+split=4+mma=14"
+  },
+  "binaries": {
+    "stock": "2190facddfb737f62bdd7d51460fbcbcff4aca00bcebe6f79b3a4816af293ff4",
+    "v3": "41f3192f65e1da0c8a0e5e9d020a74887a364553c31f1debe2696c1b780958fc",
+    "v4": "d6149a675db28b848aebeacc87163391eae0e6b53f17ff7c8cfaadc470ef88ea"
+  },
+  "target": "6068fc8fe09a94a8f53a815d06365c857847ec4966307acd7c6b0e4f625da686",
+  "draft": "1461bd6e42087c38ab86f3f09c9d7bf64320c66b06e49a0d2a39d9da0f329982",
+  "datasets": {
+    "test": "fa3659a03df5b114f929c691032f10f86b9bd9cba93bb932e0925bae96357a3c",
+    "fresh": "3de672240fa0663f1d27010a99798ea0f71fa8b1b0fda61de3329c86c50fd46c"
+  },
+  "cap": {
+    "test": 96,
+    "fresh": 224
+  },
+  "seed": 31711,
+  "block": 10,
+  "reps": 3,
+  "harness": "c0406f9accc0294eb5257e992cde3799f8e1cb84c844c0d2a3b9483bdb6d709e",
+  "locked_at": 1797765202.277319
+}

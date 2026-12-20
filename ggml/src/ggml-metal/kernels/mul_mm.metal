@@ -693,6 +693,18 @@ kernel void kernel_mul_mm_id(
 // matrix-matrix multiplication
 //
 
+inline void pd4_half(device const block_q4_K * b, short i, thread half4x4 & w) {
+    float4x4 v;
+    poodle_quad(b, i, v);
+    FOR_UNROLL (short j = 0; j < 4; ++j) { w[j] = half4(v[j]); }
+}
+
+inline void pd6_half(device const block_q6_K * b, short i, thread half4x4 & w) {
+    float4x4 v;
+    poodle_unpack6_pair(b, i, v);
+    FOR_UNROLL (short j = 0; j < 4; ++j) { w[j] = half4(v[j]); }
+}
+
 typedef decltype(kernel_mul_mm<half, half, float4x4, 1, dequantize_f32, float, float>) mul_mm_t;
 
 template [[host_name("kernel_mul_mm_f32_f32")]] kernel mul_mm_t kernel_mul_mm<half, half, float4x4, 1, dequantize_f32, float, float>;
@@ -777,6 +789,8 @@ template [[host_name("kernel_mul_mm_f8_e4m3_bf16")]] kernel mul_mm_t kernel_mul_
 #endif
 template [[host_name("kernel_mul_mm_q2_K_f32")]]    kernel mul_mm_t kernel_mul_mm<half, half, block_q2_K,    QK_NL, dequantize_q2_K,    float, float>;
 template [[host_name("kernel_mul_mm_q3_K_f32")]]    kernel mul_mm_t kernel_mul_mm<half, half, block_q3_K,    QK_NL, dequantize_q3_K,    float, float>;
+template [[host_name("kernel_mul_mm_pd_q4_K_f32")]] kernel mul_mm_t kernel_mul_mm<half, half, block_q4_K, QK_NL, pd4_half, float, float>;
+template [[host_name("kernel_mul_mm_pd_q6_K_f32")]] kernel mul_mm_t kernel_mul_mm<half, half, block_q6_K, QK_NL, pd6_half, float, float>;
 template [[host_name("kernel_mul_mm_q4_K_f32")]]    kernel mul_mm_t kernel_mul_mm<half, half, block_q4_K,    QK_NL, dequantize_q4_K,    float, float>;
 template [[host_name("kernel_mul_mm_q5_K_f32")]]    kernel mul_mm_t kernel_mul_mm<half, half, block_q5_K,    QK_NL, dequantize_q5_K,    float, float>;
 template [[host_name("kernel_mul_mm_q6_K_f32")]]    kernel mul_mm_t kernel_mul_mm<half, half, block_q6_K,    QK_NL, dequantize_q6_K,    float, float>;

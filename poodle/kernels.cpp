@@ -121,6 +121,20 @@ int main(int argc, char ** argv) {
     GGML_ASSERT(backend && file && fp);
     bool good = true;
     puts("tensor,type,positions,rows,indexed,median_ms,weight_GBs,rel_l2,max_abs");
+    if (getenv("POODLE_WIDE")) {
+        for (auto * tensor : {"blk.0.ffn_up.weight", "blk.0.ffn_down.weight"}) {
+            for (int n : {23, 32, 64}) {
+                good &= run(backend, file, fp, tensor, n, 0);
+            }
+        }
+        for (int n : {4, 8, 16}) {
+            good &= run(backend, file, fp, "token_embd.weight", n, 32768);
+        }
+        fclose(fp);
+        gguf_free(file);
+        ggml_backend_free(backend);
+        return good ? 0 : 1;
+    }
     for (auto * tensor : {"blk.0.ffn_up.weight","blk.0.ffn_down.weight","token_embd.weight"}) {
         for (int n : {1,2,4,8,16}) {
             if (getenv("POODLE_EIGHT") && n != 8) { continue; }

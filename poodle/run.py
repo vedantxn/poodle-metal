@@ -15,7 +15,7 @@ def main():
     p.add_argument("prompt", nargs="?", help="read from stdin if omitted")
     p.add_argument(
         "--mode",
-        choices=["auto", "edit", "fixed", "mtp", "plain", "dflash", "lookup", "v2", "v3"],
+        choices=["auto", "edit", "fixed", "mtp", "plain", "dflash", "lookup", "v2", "v3", "v4"],
         default="auto",
     )
     p.add_argument("--max-tokens", type=int, default=256)
@@ -44,6 +44,7 @@ def main():
     if lock.exists():
         selected = json.loads(lock.read_text())["candidate"]
     modes = {
+        "v4": "ng31df7+n6+bs+top+late+policy=5+k=32768+split=4+mma=14",
         "v3": "ng31df7+n6+bs+top+late+policy=4+k=32768+split=4+mma=11",
         "v2": "ng7df7+n6+bs+top+late+policy=2+k=32768+split=4",
         "plain": "base",

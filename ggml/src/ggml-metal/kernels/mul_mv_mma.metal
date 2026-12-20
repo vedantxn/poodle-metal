@@ -665,30 +665,6 @@ inline void poodle_unpack4(device const block_q4_K * b, short i, thread float4x4
     }
 }
 
-// Read each block header at 16-byte alignment. Each lane needs one
-// 6-bit scale and one offset, selected from the same three words.
-// Keep the stock low/high mask, fp16 division and FP32 arithmetic.
-inline void poodle_quad(device const block_q4_K * b, short i, thread float4x4 & w) {
-    const uint4 header = *(device const uint4 *) b;
-    const half2 dm = as_type<half2>(header.x);
-    const uint shift = 8*((i/2)%4);
-    const uint a = header.y >> shift;
-    const uint z = header.z >> shift;
-    const uint az = header.w >> shift;
-    const uint scale = i < 8 ? a & 63 : ((a >> 2) & 48) | (az & 15);
-    const uint bias  = i < 8 ? z & 63 : ((z >> 2) & 48) | ((az >> 4) & 15);
-    const bool hi = i & 2;
-    const float d = float(hi ? dm.x/16.h : dm.x)*scale;
-    const float m = float(dm.y)*bias;
-    const uint4 q = ((device const uint4 *) b->qs)[2*(i/4)+(i%2)] & (hi ? 0xf0f0f0f0u : 0x0f0f0f0fu);
-    FOR_UNROLL (short j = 0; j < 4; ++j) {
-        const ushort2 bits = as_type<ushort2>(q[j]);
-        const half2 even = mul_mv_mma_1024_plus(bits & ushort2(255)) - mma_f16_1024;
-        const half2 odd = mul_mv_mma_1024_plus(bits >> 8) - mma_f16_1024;
-        w[j] = float4(even.x, odd.x, even.y, odd.y)*d - m;
-    }
-}
-
 inline void poodle_unpack6(device const block_q6_K * b, short i, thread float4x4 & w) {
     // A Q6_K block is 210 bytes. Adjacent blocks only guarantee 2-byte alignment.
     device const uchar2 * l = (device const uchar2 *)(b->ql + 64*(i/8) + 32*((i/2)&1) + 16*(i&1));
@@ -699,25 +675,6 @@ inline void poodle_unpack6(device const block_q6_K * b, short i, thread float4x4
         const uchar4 lo = (uchar4(l[2*j], l[2*j+1]) >> uchar4(g >= 2 ? 4 : 0)) & uchar4(15);
         const uchar4 hi = (uchar4(h[2*j], h[2*j+1]) >> uchar4(2*g)) & uchar4(3);
         w[j] = (float4(lo | (hi << uchar4(4))) - 32.f)*d;
-    }
-}
-
-// Two 6-bit quants per 16-bit load. Switch the sign offset into
-// the fp16 magic-number conversion. All integers from -32 to 31 are
-// represented exactly, and the weight scale and product remain FP32.
-inline void poodle_unpack6_pair(device const block_q6_K * b, short i, thread float4x4 & w) {
-    device const ushort * l = (device const ushort *)(b->ql + 64*(i/8) + 32*((i/2)&1) + 16*(i&1));
-    device const ushort * h = (device const ushort *)(b->qh + 32*(i/8) + 16*(i&1));
-    const short g = (i/2)&3;
-    const float d = float(b->d)*float(b->scales[i]);
-    FOR_UNROLL (short j = 0; j < 4; ++j) {
-        const uint lo = as_type<uint>(ushort2(l[2*j], l[2*j+1]));
-        const uint hi = as_type<uint>(ushort2(h[2*j], h[2*j+1]));
-        const ushort2 q = as_type<ushort2>(((lo >> (g >= 2 ? 4 : 0)) & 0x0f0f0f0fu) |
-                             (((hi >> (2*g)) & 0x03030303u) << 4));
-        const half2 even = mul_mv_mma_1024_plus(q & ushort2(63)) - 1056.h;
-        const half2 odd = mul_mv_mma_1024_plus(q >> 8) - 1056.h;
-        w[j] = float4(even.x, odd.x, even.y, odd.y)*d;
     }
 }
 
@@ -882,3 +839,11 @@ MUL_MV_MMA_GEN("iq4_xs",  block_iq4_xs,  QK_NL, dequantize_iq4_xs)
 MUL_MV_MMA_GEN("tq2_0",   block_tq2_0,   QK_NL, dequantize_tq2_0)
 
 #undef MUL_MV_MMA_GEN
+
+// Keep the compact projection indexed when using the packed Q6_K path.
+template [[host_name("kernel_mul_mv_mma_pdidx_f32_nt1_rt1")]] kernel mul_mv_mma_t kernel_mul_mv_mma_gen<1, 1, block_q6_K, QK_NL, poodle_unpack6_pair, true>;
+template [[host_name("kernel_mul_mv_mma_pdidx_f32_nt2_rt1")]] kernel mul_mv_mma_t kernel_mul_mv_mma_gen<2, 1, block_q6_K, QK_NL, poodle_unpack6_pair, true>;
+template [[host_name("kernel_mul_mv_mma_pdidx_f32_nt4_rt1")]] kernel mul_mv_mma_t kernel_mul_mv_mma_gen<4, 1, block_q6_K, QK_NL, poodle_unpack6_pair, true>;
+template [[host_name("kernel_mul_mv_mma_pdidx_f32_nt1_rt2")]] kernel mul_mv_mma_t kernel_mul_mv_mma_gen<1, 2, block_q6_K, QK_NL, poodle_unpack6_pair, true>;
+template [[host_name("kernel_mul_mv_mma_pdidx_f32_nt2_rt2")]] kernel mul_mv_mma_t kernel_mul_mv_mma_gen<2, 2, block_q6_K, QK_NL, poodle_unpack6_pair, true>;
+template [[host_name("kernel_mul_mv_mma_pdidx_f32_nt4_rt2")]] kernel mul_mv_mma_t kernel_mul_mv_mma_gen<4, 2, block_q6_K, QK_NL, poodle_unpack6_pair, true>;
