@@ -9,6 +9,8 @@ c++ -std=c++17 -Icommon -Iinclude -Isrc -Iggml/include -Ivendor poodle/test_edit
 build-metal/bin/test-poodle-edit
 c++ -std=c++17 -Icommon -Iinclude -Isrc -Iggml/include -Ivendor poodle/test_forms.cpp -o build-metal/bin/test-poodle-forms
 build-metal/bin/test-poodle-forms
+c++ -std=c++17 -Icommon -Ivendor poodle/test_fields.cpp -o build-metal/bin/test-poodle-fields
+build-metal/bin/test-poodle-fields
 cd build-metal
 c++ -std=c++17 -O2 -I../ggml/include ../poodle/test_projection.cpp \
     ggml/src/libggml.a ggml/src/libggml-cpu.a ggml/src/ggml-blas/libggml-blas.a \

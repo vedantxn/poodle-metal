@@ -23,7 +23,7 @@ int main() {
     spec.types.push_back(COMMON_SPECULATIVE_TYPE_NGRAM_SIMPLE);
     assert(!edit::enabled(spec));
     spec.types.push_back(COMMON_SPECULATIVE_TYPE_DRAFT_DFLASH);
-    for (const char * mode : {"4", "5", "6"}) {
+    for (const char * mode : {"4", "5", "6", "7"}) {
         setenv("POODLE_POLICY", mode, 1);
         assert(edit::enabled(spec));
     }

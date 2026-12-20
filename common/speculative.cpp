@@ -12,6 +12,7 @@
 #include "sampling.h"
 #include "poodle.h"
 #include "poodle-edit.h"
+#include "poodle-fields.h"
 
 #include <algorithm>
 #include <cassert>
@@ -2551,6 +2552,30 @@ struct common_speculative_impl_ngram_simple : public common_speculative_impl {
     common_ngram_simple_config config;
     llama_context * edit_ctx;
     poodle_edit edit;
+    poodle_fields fields;
+    bool propose_fields = false;
+
+    bool draft_fields(const common_speculative_draft_params & dp) {
+        if (fields.spaced.empty() || dp.result_q || dp.temp > 0 || dp.prompt->size() < edit.prefix ||
+                dp.prompt->size()-edit.prefix > 512) {
+            return false;
+        }
+        llama_tokens generated(dp.prompt->begin()+edit.prefix, dp.prompt->end());
+        generated.push_back(dp.id_last);
+        const auto text = common_detokenize(edit_ctx, generated, false);
+        const auto proposal = fields.propose(text);
+        if (proposal.empty()) { return false; }
+        const auto ids = common_tokenize(edit_ctx, proposal, false, false);
+        // A textual prefix can end in the middle of a merged BPE. Require a
+        // token-exact boundary before offering any continuation to the verifier.
+        if (ids.size() <= generated.size() || !std::equal(generated.begin(), generated.end(), ids.begin())) {
+            return false;
+        }
+        const size_t count = std::min<size_t>(n_max, ids.size()-generated.size());
+        dp.result->assign(ids.begin()+generated.size(), ids.begin()+generated.size()+count);
+        return true;
+    }
+
 
     common_speculative_impl_ngram_simple(
             const common_params_speculative & params, uint32_t n_seq,
@@ -2567,7 +2592,10 @@ struct common_speculative_impl_ngram_simple : public common_speculative_impl {
 
     void begin(llama_seq_id /*seq_id*/, const llama_tokens & prompt) override {
         if (edit_ctx) {
-            edit.begin(edit_ctx, prompt);
+            propose_fields = poodle_draft::setting("POODLE_POLICY") == 7;
+            std::string source;
+            edit.begin(edit_ctx, prompt, propose_fields ? &source : nullptr);
+            if (propose_fields) { fields.parse(source); }
         }
     }
 
@@ -2585,7 +2613,7 @@ struct common_speculative_impl_ngram_simple : public common_speculative_impl {
                 continue;
             }
 
-            if (edit_ctx && edit.draft(dp, n_max)) {
+            if (edit_ctx && (edit.draft(dp, n_max) || (propose_fields && draft_fields(dp)))) {
                 continue;
             }
             auto lookup = config;

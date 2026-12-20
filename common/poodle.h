@@ -45,7 +45,7 @@ struct poodle_draft {
 
     void index_forms(const llama_vocab * vocab) {
         const int policy = setting("POODLE_POLICY");
-        if ((policy != 5 && policy != 6) || !initial || fixed || !vocab ||
+        if ((policy != 5 && policy != 6 && policy != 7) || !initial || fixed || !vocab ||
                 llama_vocab_n_tokens(vocab) != (int) seen.size()) {
             return;
         }

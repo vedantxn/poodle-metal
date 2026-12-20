@@ -32,7 +32,7 @@ int main() {
     setenv("POODLE_STATIC", "0", 1);
     llama_vocab vocab;
     llama_context ctx;
-    for (const char * mode : {"4", "5", "6"}) {
+    for (const char * mode : {"4", "5", "6", "7"}) {
         setenv("POODLE_POLICY", mode, 1);
         poodle_draft draft;
         draft.index_forms(&vocab);
