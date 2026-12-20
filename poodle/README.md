@@ -7,7 +7,8 @@ An experimental Apple Silicon inference engine for LoyalAI Underdog Poodle 4B. T
 Read [the paper](../output/pdf/poodle-metal.pdf) or [the benchmark report](V5.md). The field proposer uses explicit key-value assignments in the user's request and validates every guess with the target. After building the server and preparing the model pair, run this command from the repository root.
 
 ~~~sh
-.venv/bin/python poodle/run.py --mode v5 'Write one JSON object. color="green", quantity=5, available=true.'
+.venv/bin/python poodle/run.py --mode v5 'Serialize these measurements as a single JSON object. Keep the field order. Output only the object. No code fences.
+site="B2", count=7, open=true'
 ~~~
 
 The default mode stays unchanged. To check the archived comparison without running inference, use `python3 poodle/v5_report.py poodle/results/v5`. See [replication instructions](paper/README.md) for independent measurements.

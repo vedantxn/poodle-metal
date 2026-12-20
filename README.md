@@ -21,8 +21,11 @@ The prompt mix is equally divided among writing, code, JSON calls and literal ed
 Follow the [setup guide](poodle/README.md) to build the server and prepare the two model files. V5 is opt-in.
 
 ~~~sh
-.venv/bin/python poodle/run.py --mode v5 'Return one JSON object in this order. site="B2", count=7, open=true.'
+.venv/bin/python poodle/run.py --mode v5 'Serialize these measurements as a single JSON object. Keep the field order. Output only the object. No code fences.
+site="B2", count=7, open=true'
 ~~~
+
+On the test Mac this produced `{"site":"B2","count":7,"open":true}`. The field proposer requires a response that begins with an opening brace. Code fences, reordered fields or an unexpected prefix can prevent it from activating. The target model still controls the final response.
 
 ## Inspect the implementation
 
