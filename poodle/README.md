@@ -2,6 +2,16 @@
 
 An experimental Apple Silicon inference engine for LoyalAI Underdog Poodle 4B. The native changes live in llama.cpp, ggml and Metal. The Python tools run the server, prepare the auxiliary model and analyze measurements. See [the measured results](RESULTS.md).
 
+## V5 experiment
+
+Read [the paper](../output/pdf/poodle-metal.pdf) or [the benchmark report](V5.md). The field proposer uses explicit key-value assignments in the user's request and validates every guess with the target. After building the server and preparing the model pair, run this command from the repository root.
+
+~~~sh
+.venv/bin/python poodle/run.py --mode v5 'Write one JSON object. color="green", quantity=5, available=true.'
+~~~
+
+The default mode stays unchanged. To check the archived comparison without running inference, use `python3 poodle/v5_report.py poodle/results/v5`. See [replication instructions](paper/README.md) for independent measurements.
+
 ## V4 experiment
 
 [The V4 report](V4.md) compares the new draft shortlist and wider Metal kernels to V3 and stock DFlash. Try `.venv/bin/python poodle/run.py --mode v4 "Explain why a compass points north."` after setup. The default mode is unchanged.

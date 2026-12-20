@@ -1,0 +1,245 @@
+\documentclass[10pt,letterpaper]{article}
+\usepackage[letterpaper,top=0.91in,bottom=0.93in,left=1.01in,right=1.01in,headheight=14pt,headsep=18pt]{geometry}
+\usepackage{amsmath,amssymb,booktabs,graphicx,xcolor,caption,fancyhdr,microtype,hyperref}
+\definecolor{ink}{HTML}{192D42}
+\definecolor{teal}{HTML}{006F73}
+\hypersetup{colorlinks=true,linkcolor=teal,urlcolor=teal,citecolor=teal,pdfauthor={Vedant Nayak},pdftitle={Prompt-Derived Drafts and DFlash on Apple Silicon}}
+\captionsetup{font=small,labelfont=bf,skip=5pt}
+\setlength{\parindent}{1.2em}
+\setlength{\parskip}{2pt}
+\setlength{\textfloatsep}{9pt}
+\setlength{\intextsep}{9pt}
+\renewcommand{\arraystretch}{1.13}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\footnotesize\textsc{Prompt-Derived Drafts and DFlash on Apple Silicon}}
+\fancyhead[R]{\footnotesize\textsc{V. Nayak}}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.35pt}
+\raggedbottom
+\newcommand{\parhead}[1]{\smallskip\noindent\textbf{#1.}\enspace}
+\newcommand{\mul}{\ensuremath{\times}}
+\newcommand{\build}[1]{\texttt{#1}}
+\input{numbers}
+\begin{document}
+\thispagestyle{plain}
+\begin{center}
+{\LARGE\bfseries Combining Prompt-Derived Drafts and DFlash\\[3pt] for Local Inference on Apple Silicon\par}
+\vspace{10pt}
+{\large Vedant Nayak}\\[2pt]
+Independent Researcher\\[2pt]
+{\small December 2026}
+\end{center}
+
+\begin{abstract}
+A language model asked to edit a document or serialize a record often emits tokens that can be predicted directly from its input. How much time can this observation save when a neural speculative decoder is already running? We evaluate a native \texttt{llama.cpp} implementation on a 16\,GB Apple M4 MacBook Air with a quantized Poodle 4B target and a fixed DFlash drafter. The engine proposes literal substitutions and ordered JSON fragments, checks them against the target, and falls back to prompt lookup or DFlash. It also reduces draft vocabulary scoring and changes how Metal loads quantized weights. Across 200 synthetic prompts and three repetitions, the geometric mean decode rate increases from \StockTPS{} to \NewTPS{} tokens/s (\Combined\mul, paired 95\% interval \CombinedCI). Mean request latency decreases by \WallGain\%. All 600 paired responses agree in token IDs, text and stop reason. Workload composition drives the result. On writing and code alone the speedup is \WritingCode\mul.
+\end{abstract}
+
+\section{Introduction}
+Consider a user who changes a venue name in a long invitation. Almost all of the revised text is specified by the input. A neural drafter must still predict where the venue occurs and what replaces it. A literal substitution can provide a longer candidate at little cost. A restriction to the second paragraph illustrates why the language model must retain authority over every emitted token.
+
+The practical question is the gain over a system that \emph{already} uses speculative decoding. Our control uses seven-token DFlash proposals on the same target, hardware and prompts. Measuring against plain autoregressive decoding would answer a different question. A second control retains the same GPU changes and literal edit path while disabling the JSON proposer. The incremental gain over that control is \Increment\mul. The much larger effect shown in Figure~\ref{fig:forest} belongs to the entire system.
+
+\begin{figure}[ht]
+\centering\includegraphics[width=0.98\linewidth]{figures/throughput.pdf}
+\caption{Decode throughput relative to stock DFlash. Each family contains 50 prompts and contributes one quarter of the combined log speedup. Horizontal bars represent paired bootstrap intervals over prompts.}
+\label{fig:forest}
+\end{figure}
+
+The study focuses on two questions. First, how much of the improvement survives outside literal editing? Second, how sensitive is a draft derived from explicit assignments to small changes in formatting? Comparing the same field values in different layouts gives a direct test of the second question.
+
+\newpage
+\section{Draft generation and verification}
+\subsection{Greedy verification}
+Let $x$ denote the prompt and tokens emitted so far. For a proposed sequence $d_{1:m}$, one causal target pass supplies the predicted IDs
+\begin{equation}
+g_j = \arg\max_{v\in\mathcal V} \ell_\theta(v\mid x,d_{1:j-1}),\qquad 1\leq j\leq m+1.
+\end{equation}
+Here $\mathcal V$ is the full target vocabulary. Let $k$ be the length of the longest initial agreement between $d$ and $g$. The engine commits $d_{1:k}$ followed by $g_{k+1}$, subject to the usual stopping rules. If $k=m$, the final prediction is a bonus token. Otherwise it corrects the first disagreement, and the remaining speculative state is discarded.
+
+Induction on the committed prefix gives greedy equivalence for identical target scores and tie-breaking. Different batch shapes or floating-point reductions can alter the winning ID when logits are close. We therefore check token sequences directly. This experiment makes no claim about nonzero-temperature sampling.
+
+\subsection{Constructing candidates from the request}
+\parhead{Literal substitutions}The engine isolates the latest user message. A blank line separates instructions from the body. A pair of quoted spans connected by a replacement operator defines a candidate substitution. Up to 16 substitutions are applied in order to a bounded copy of the body. The engine retokenizes this candidate and proposes up to 31 further tokens only while the generated token prefix matches exactly. A deviation disables further copying from that prefix.
+
+\parhead{Ordered fields}The new proposer scans for consecutive explicit assignments such as \texttt{site="B2", count=7}. Keys are identifiers and values must individually parse as JSON. The scanner preserves the supplied value text, tracks quotes and nesting, and constructs spaced and compact versions of the fragment. It requires at least two distinct fields and retains at most 32. No tool registry or reference answers are available to the proposer.
+
+\begin{figure}[ht]
+\centering\includegraphics[width=0.97\linewidth]{figures/verification.pdf}
+\caption{Illustrative rejection inside a JSON draft. The green span agrees with the target. The target chooses a closing brace in place of the comma, so the orange suffix is discarded. Characters are shown for clarity. Verification operates on token IDs.}
+\label{fig:example}
+\end{figure}
+
+The proposer waits for an open object and part of its first key. It tests whether the generated suffix beginning at that opening brace matches a candidate fragment. It then retokenizes the entire proposed completion and checks every previously emitted ID, including the most recent one. This second check catches byte-pair merges across the proposed boundary. Missing or conflicting evidence can prevent a proposal. A valid guess can still fail verification (Figure~\ref{fig:example}).
+
+\parhead{Cost of a round}For nonterminal rounds let $D_j$, $V_j$ and $R_j$ be proposal, target verification and state-update times. The aggregate rate is $\sum_j(1+k_j)/\sum_j(D_j+V_j+R_j)$, where $k_j$ counts accepted guesses. Longer drafts help only if their extra accepted tokens compensate for the additional verification and rollback work.
+
+\newpage
+\section{Implementation on the M4}
+\parhead{Routing}The scheduler tries an aligned literal edit, then an aligned field fragment. If neither applies, a six-token suffix match can supply seven tokens from prompt lookup. Shorter matches fall through to the seven-token DFlash path. This order avoids running the neural drafter on a step served by a longer candidate. A 31-token rollback window lets the target restore recurrent state independently of the neural block length.
+
+\parhead{Draft vocabulary}For each DFlash block, the engine builds a sorted, duplicate-free list of 32,768 IDs from the 248,320-entry vocabulary. It prioritizes the 320-token tail containing special IDs, recent context, and variants of context tokens with a leading byte-pair space marker, an underscore, or neither. The remaining slots are filled in ascending ID order. The compact head reads the selected Q6\_K rows directly. A GPU argmax maps the winning row back to its vocabulary ID. This operation can change a guess and reduce acceptance. Verification still evaluates every target row. Each row has 2,560 weights. With 210 bytes per block of 256 Q6\_K weights, a full projection addresses 521.5\,MB of weights and a shortlist projection addresses 68.8\,MB. These sizes count the unique rows addressed. Cache behavior determines physical traffic.
+
+\parhead{Execution}The target computes greedy IDs on the GPU. Where the single-sequence speculative batch allows it, the server waits for acceptance before injecting target features into the draft context. Only the retained positions and the input token are needed. The bonus or correction token enters the next pass. For aligned Q4\_K blocks, Metal reads the scale and offset from a packed 16-byte header. For Q6\_K, it reconstructs paired quantized values using aligned 16-bit loads and bit masks. The kernels apply the same unpacking arithmetic to small verification matrices, wider matrix products and the indexed draft projection, with type and shape guards.
+
+\parhead{Numerical checks}Against the preceding Metal paths, all 2,318,848 FP32 values matched bit for bit across nine tests on real weights. These cover two feed-forward matrices at 23, 32 and 64 positions and an indexed vocabulary projection at 4, 8 and 16. The Q4\_K path retained a relative $\ell_2$ error near 0.0098 against a double-accumulation reference on dequantized rows, above the standalone test tolerance of 0.002. Compatibility with the previous implementation therefore leaves a known numerical deviation.
+
+\section{Experimental design}
+We use one MacBook Air with an Apple M4, eight GPU cores, 16\,GB of unified memory and macOS 26.2 on AC power. All configurations use the same Underdog Poodle 4B Q4\_K\_M target and the official six-layer DFlash drafter converted to Q8\_0~\cite{poodle,draft}. The draft shares the target vocabulary projection. Each server runs with a 4,096-token context, Flash Attention, one slot, temperature zero and no prompt reuse. No model weights are trained or updated.
+
+\begin{table}[ht]
+\centering
+\caption{Prompt composition. Each group describes 25 prompts. Lengths are median token counts. Checks are task-specific passes on distinct stock outputs.}
+\label{tab:tasks}
+\small
+\begin{tabular*}{0.97\linewidth}{@{\extracolsep{\fill}}lrrrrrr@{}}
+\toprule
+&\multicolumn{3}{c}{Original suite}&\multicolumn{3}{c}{Longer suite}\\
+\cmidrule(lr){2-4}\cmidrule(l){5-7}
+Family & Input & Output & Checks & Input & Output & Checks\\
+\midrule
+\DatasetTable
+\bottomrule
+\end{tabular*}
+\end{table}
+The suites contain distinct synthetic prompts but share templates within families. Development used 40 separate prompts. Both evaluation suites were known from earlier iterations. Repeated runs measure timing variability on these inputs.
+
+\newpage
+\subsection{Controls and estimators}
+The reference is the unmodified \texttt{llama.cpp} server at revision \href{https://github.com/ggml-org/llama.cpp/commit/3e09b6332076c062356d4fd3201247cb2d2b8d7d}{\texttt{3e09b6332076}} with a seven-token DFlash limit. V4 adds the native execution changes, lookup and literal editing. V5 adds field proposals to V4. Both use the same backend sampling settings and four-way reduction split for eligible small matrix products. Stock uses upstream defaults apart from the declared model, draft and server settings.
+
+For each of three repetitions, we shuffle prompts within each suite and rotate the server order after every ten prompts and across repetitions. Each server receives two warmups. Timing excludes startup and model loading. The runner checks for concurrent inference and AC power changes. The manifest pins the models, executables, inputs and schedule before timing. This gives $200\times3\times3=1{,}800$ primary requests.
+
+For engine $a$, prompt $i$ and repetition $r$, let $n$ be the generated token count and $t$ the server-reported decode time in seconds, excluding the first token. We use
+\begin{equation}
+ q_{ai}=\mathop{\mathrm{median}}_{r}\frac{n_{air}-1}{t_{air}},
+ \qquad S(a,b)=\exp\left(\frac1N\sum_{i=1}^N\log \frac{q_{ai}}{q_{bi}}\right).
+ \label{eq:speed}
+\end{equation}
+Each prompt gets equal weight. Percentile intervals resample paired prompt ratios 10,000 times. We separately measure wall time from sending a local streaming HTTP request through completion and report the arithmetic mean of per-prompt medians. Time to first text ends at the first nonempty text event.
+
+\section{Results}
+\begin{table}[ht]
+\centering
+\caption{Paired inference on Poodle 4B. Rates are geometric means in tokens/s. Ratios above 1 favor V5. The final two columns include prompt processing and streaming.}
+\label{tab:main}
+\small\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrrrr@{}}
+\toprule
+&&\multicolumn{3}{c}{Decode rate}&\multicolumn{2}{c}{V5 speedup}&\multicolumn{2}{c}{Request (ms)}\\
+\cmidrule(lr){3-5}\cmidrule(lr){6-7}\cmidrule(l){8-9}
+Prompts & $N$ & Stock & V4 & V5 & / stock & / V4 & Stock & V5\\
+\midrule
+\RatesTable
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\parhead{Aggregate behavior}V5 decodes faster on \Wins{} of 200 prompts. The three full-run ratios are \Repeats. Equation~\ref{eq:speed} takes the median \emph{within} each prompt before aggregation. This gives \Combined\mul{} against stock and \Increment\mul{} against the contemporaneous V4 control (95\% interval \IncrementCI). The latter measures the additional field path. In its earlier comparison V4 reached 1.2967\mul{} against stock. Absolute rates vary across sessions, so Table~\ref{tab:main} uses only controls timed in the same experiment.
+
+\parhead{Latency and memory}Mean request times are \StockMS{}, \PreviousMS{} and \NewMS{} ms for stock, V4 and V5. The geometric mean paired wall-time ratio is \WallPair. The mean wait for first text changes from \StockFirst{} to \NewFirst{} ms. The maximum process resident set sampled after requests is \StockRSS{} MiB for stock, \PreviousRSS{} MiB for V4 and \NewRSS{} MiB for V5. These samples do not capture every transient allocation in unified memory.
+
+\parhead{Aggregation check}For a serial job running the entire suite, a long completion contributes more seconds than a short one. Dividing total stock decode time by total V5 decode time over all 600 matched generations gives \Pooled\mul. This ratio answers a different question from the equally weighted prompt comparison in Equation~\ref{eq:speed}.
+
+\newpage
+\subsection{Where do the additional gains come from?}
+The two JSON templates provide a useful contrast. In the original suite, the request lists assignments on one line, separated by commas. In the longer suite, a dash begins each field on its own line. The V5 scanner treats a new bullet marker as a break between assignments. It therefore fails to build a multi-field candidate from the latter template. This predicts a sharp difference in the incremental V5 effect even though both suites request JSON calls.
+
+\begin{figure}[ht]
+\centering\includegraphics[width=0.98\linewidth]{figures/increment.pdf}
+\caption{Incremental effect of the field proposer. Each point is one prompt's V5/V4 ratio of median decode rates. Horizontal marks indicate geometric means for each suite within each family. The line at 1 denotes equal throughput.}
+\label{fig:increment}
+\end{figure}
+
+For JSON calls, V5 reaches \ShortTool\mul{} V4 on the original suite and \LongTool\mul{} on the longer one. Comparing V5 and V4, \OriginalChanged{} of the original 25 calls and \LongerChanged{} of the longer 25 show a change in the number of tokens proposed or retained. These counts are indirect evidence of routing. Identical counts alone cannot establish that a given path was never taken.
+
+\begin{table}[ht]
+\centering
+\caption{Accepted / proposed tokens in JSON calls, summed over all three repetitions. Each row covers 75 requests per engine. These counts exclude the target's bonus token.}
+\label{tab:acceptance}
+\small
+\begin{tabular*}{0.86\linewidth}{@{\extracolsep{\fill}}lrrr@{}}
+\toprule
+Suite & Stock DFlash & V4 & V5\\
+\midrule
+Original & \Proposals\\
+Longer & \LongProposals\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\parhead{Workload sensitivity}Without the 50 quoted replacements the speedup is \NoEdits\mul. Restricting the comparison further to the 100 writing and code prompts gives \WritingCode\mul. To estimate sensitivity to composition without rerunning the model, let $S_f$ denote each family ratio and $w_f$ its share of requests. Equation~\ref{eq:speed} yields the weighted estimate
+\begin{equation}
+ S(w)=\exp\left(\sum_{f} w_f\log S_f\right),\qquad \sum_f w_f=1.
+\end{equation}
+For a hypothetical workload with 40\% writing, 40\% code, 10\% JSON calls and 10\% edits, this gives \Reweight\mul. This calculation holds within-family prompt distributions fixed. It illustrates why a user who rarely edits text could see a smaller gain.
+
+\parhead{Output quality}V5 and stock agree on \Score{} successful checks across 600 requests. Writing checks require specified words and a length limit. The code suites use an abstract syntax tree comparison or restricted functional examples. JSON is parsed and compared with the expected record. Edits require an exact string. A model can fail any of these tests while still agreeing perfectly with the other engine.
+
+\newpage
+\section{Transfer and failure modes}
+We ran two small paired diagnostics outside the primary comparison. In the first, six source documents each receive two otherwise identical instructions, one with quoted edit spans and one without. Four more requests contain exceptions or tasks where literal copying may be inappropriate. In the second, six new four-field records appear as inline assignments, bullet lists, or instructions to drop the final field or reverse field order. These records use unfamiliar field names and omit the tool-call wrapper.
+
+\begin{table}[ht]
+\centering
+\caption{Diagnostic prompts. Pairs count V5 requests matched to stock. Differences count any change in token IDs, text or stop reason. The first diagnostic omits V4.}
+\label{tab:transfer}
+\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrr@{}}
+\toprule
+Format & Prompts & Pairs & V5 / stock & V5 / V4 & Differences\\
+\midrule
+\DiagnosticTable
+\bottomrule
+\end{tabular*}
+\end{table}
+
+With inline records V5 reaches \InlineGain\mul{} V4, compared with \BulletGain\mul{} for the same data as bullets. When a request reverses or drops fields, V5 regresses to \ChangeGain\mul{} V4. This is consistent with the cost of proposing values that the model later rejects. The model satisfies the ordered-record check on \InlinePass/18, \BulletPass/18 and \ChangePass/18 requests respectively. The two diagnostics yield \ProbeErrors{} differences from stock in 86 paired responses. The four edit exceptions also regress against stock. These small groups illustrate failure modes.
+
+\section{Related work and limitations}
+Speculative decoding amortizes sequential target evaluation by verifying several guesses at once~\cite{leviathan}. DFlash drafts a block in parallel using features from the target~\cite{dflash}. Aggressive decoding for grammatical correction~\cite{sun} and prompt lookup~\cite{lookup} exploit repeated input text. Our literal path first applies a proposed transformation, allowing the guess to cross a replacement boundary. The draft shortlist is related to per-step vocabulary selection in SpecVocab~\cite{specvocab}. Here the subset follows from observed IDs and tokenizer spelling variants.
+
+ToolSpec~\cite{toolspec} uses a predefined tool schema and retrieval to propose structured output. Our proposer has access only to the current request and generated prefix. It cannot infer arbitrary schemas. It can waste verification work on a syntactically plausible but unwanted continuation. A rejected draft remains safe for greedy emission under the assumptions of Section~2.1, but incurs the cost of the rejected positions.
+
+The paired intervals capture variation across the tested prompts. Template reuse, repeated engineering decisions on known suites and correlated thermal conditions limit their interpretation. We tested one quantization pair, a single request at a time and a single laptop. The measurements do not establish performance under batching, long conversations, cached prefixes or unseen production traffic. V5 and V4 differ in field drafting. The stock comparison combines several changes and cannot identify the separate contribution of each kernel.
+
+\section{Conclusion}
+With stock DFlash as the reference, the combined system delivers \Combined\mul{} decode throughput and \WallGain\% lower mean request latency on this mixture. We observe the largest gains when the input supplies a long, correctly ordered span that the target accepts. The contrast between the two JSON layouts suggests a direct next experiment on format-robust extraction with unseen schemas.
+
+\newpage
+\section*{Reproducibility}
+The accompanying measurements include a locked manifest, per-request token IDs and timings, and separate diagnostic records. The runner uses shuffle seed 31711, generation seed 42 and output caps of 96 tokens for the original suite and 224 for the longer suite. No primary response reaches its cap. The comparison uses \texttt{df7} in the upstream server, V4 from \texttt{5cddea2}, and V5 from \texttt{b40090d}. All measurements use local inference. No cloud accelerator is required.
+
+\begin{table}[ht]
+\centering
+\caption{SHA-256 prefixes for the measured artifacts. Complete digests are in the run manifest. Rebuilding from source can change executable digests.}
+\small
+\begin{tabular*}{0.94\linewidth}{@{\extracolsep{\fill}}lll@{}}
+\toprule
+Artifact & Configuration & SHA-256 prefix\\
+\midrule
+Poodle 4B~\cite{quant} & Q4\_K\_M GGUF & \texttt{6068fc8fe09a94a8}\\
+DFlash drafter & Q8\_0 GGUF & \texttt{1461bd6e42087c38}\\
+Stock server & Seven proposed tokens & \texttt{2190facddfb737f6}\\
+V4 server & Edit and neural paths & \texttt{d6149a675db28b84}\\
+V5 server & V4 plus field proposals & \texttt{d2a9d1065b518ec8}\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\parhead{Validation procedure}The offline verifier checks all 1,800 records against the randomized schedule, recomputes rates from token counts and elapsed time, regrades the completions and checks the cache flags. For 27 of the 1,800 responses the stream exposed fewer token IDs than the server count. The runner recovered those sequences from separate non-streaming requests after checking text and length agreement. The primary timing remains the streaming request. The analysis script produces the tables and plots from the verified records.
+
+\parhead{Authorship and tools}This is an independent research preprint. OpenAI Codex assisted with implementation, experiment execution, quantitative analysis and manuscript preparation. Model and software names identify the systems evaluated. No endorsement by their developers is implied.
+
+\begin{thebibliography}{9}
+\small
+\bibitem{poodle} Loyal. \href{https://loyal.ai/poodle}{Meet Underdog Poodle 4B}. Model release, 2026.
+\bibitem{draft} LoyalAI. \href{https://huggingface.co/LoyalAI/Underdog-Poodle-4B-DFlash}{Underdog Poodle 4B DFlash}. Model card and weights, revision \texttt{3cb1ba97}, 2026.
+\bibitem{leviathan} Y. Leviathan, M. Kalman and Y. Matias. \href{https://proceedings.mlr.press/v202/leviathan23a.html}{Fast inference from transformers via speculative decoding}. In \emph{ICML}, PMLR 202, pp. 19274--19286, 2023.
+\bibitem{dflash} J. Chen, Y. Liang and Z. Liu. \href{https://arxiv.org/abs/2602.06036}{DFlash: Block diffusion for flash speculative decoding}. arXiv:2602.06036, 2026.
+\bibitem{sun} X. Sun, T. Ge, F. Wei and H. Wang. \href{https://aclanthology.org/2021.acl-long.462/}{Instantaneous grammatical error correction with shallow aggressive decoding}. In \emph{ACL-IJCNLP}, 2021.
+\bibitem{lookup} A. U. Saxena. \href{https://github.com/apoorvumang/prompt-lookup-decoding}{Prompt lookup decoding}. Software repository, 2023.
+\bibitem{specvocab} M. Williams, Y. D. Kwon, R. Li, A. Kouris and S. I. Venieris. \href{https://arxiv.org/abs/2602.13836}{Speculative decoding with a speculative vocabulary}. arXiv:2602.13836, 2026.
+\bibitem{toolspec} H. Xia, Y. Li, C. Du, M. Song and W. Li. \href{https://arxiv.org/abs/2604.13519}{ToolSpec: Accelerating tool calling via schema-aware and retrieval-augmented speculative decoding}. arXiv:2604.13519, 2026.
+\bibitem{quant} M. Radermacher. \href{https://huggingface.co/mradermacher/Underdog-Poodle-4B-GGUF/tree/77febe894cf5c1efba5558cbd406202690bb8a8c}{Underdog Poodle 4B GGUF quantizations}. Model distribution, revision \texttt{77febe89}.
+\end{thebibliography}
+\end{document}
