@@ -4783,12 +4783,47 @@ void llm_graph_context::build_pooling(
     ggml_build_forward_expand(gf, cur);
 }
 
+namespace {
+struct poodle_input : llm_graph_input_i {
+    ggml_tensor * indices;
+    const std::vector<llama_token> * ids;
+
+    void set_input(const llama_ubatch *) override {
+        GGML_ASSERT(indices->ne[0] == (int64_t) ids->size());
+        ggml_backend_tensor_set(indices, ids->data(), 0, ggml_nbytes(indices));
+    }
+    bool can_reuse(const llm_graph_params & p) override {
+        return p.cparams.poodle_ids == ids && indices->ne[0] == (int64_t) ids->size();
+    }
+};
+} // namespace
+
 void llm_graph_context::build_logits() const {
     // a pooled embeddings context outputs one vector per sequence, so its graph skips the LM head
     // the dense modules mark an embedding model: its outputs are the projected rows, see build_dense_out()
     const bool has_dense = model.dense_2_out_layers || model.dense_2_out_layers_b || model.dense_3_out_layers;
     if (cparams.embeddings && (pooling_type != LLAMA_POOLING_TYPE_NONE || has_dense)) {
         res->t_logits = nullptr;
+    }
+
+    // Only a plain, unscaled, tied head on a greedy draft context is eligible.
+    // Keep the target graph, adapters and unsupported output heads untouched.
+    auto * head = res->t_logits;
+    if (cparams.poodle_ids && samplers.size() == 1 && head && head->op == GGML_OP_MUL_MAT &&
+        !head->src[2] && head->ne[1] > 0 && ggml_is_matrix(head)) {
+        auto * w = head->src[0];
+        auto * x = head->src[1];
+        if (w->type == GGML_TYPE_Q6_K && w->ne[0] == 2560 && w->ne[1] == 248320 &&
+            x->type == GGML_TYPE_F32 && ggml_is_matrix(w) && ggml_is_matrix(x) &&
+            ggml_is_contiguous(w) && ggml_is_contiguous(x)) {
+            auto inp = std::make_unique<poodle_input>();
+            inp->ids = cparams.poodle_ids;
+            inp->indices = ggml_new_tensor_1d(ctx0, GGML_TYPE_I32, inp->ids->size());
+            ggml_set_input(inp->indices);
+            res->t_logits = ggml_poodle_project(ctx0, w, x, inp->indices);
+            ggml_set_name(res->t_logits, "poodle_draft_scores");
+            res->add_input(std::move(inp));
+        }
     }
 
     // the models declare t_logits without expanding it, so the LM head is computed only when it is expanded here
@@ -4869,6 +4904,21 @@ void llm_graph_context::build_sampling() const {
     res->t_sampled_probs.resize(n_rows, nullptr);
     res->t_sampled_logits.resize(n_rows, nullptr);
     res->t_candidates.resize(n_rows, nullptr);
+
+    if (ggml_is_poodle_project(res->t_logits)) {
+        // One batched reduction on the GPU, followed by compact -> vocabulary ID remapping.
+        auto * ids = res->t_logits->src[2];
+        auto * best = ggml_argmax(ctx0, res->t_logits);
+        auto * mapped = ggml_get_rows(ctx0, ggml_reshape_2d(ctx0, ids, 1, ids->ne[0]), best);
+        ggml_build_forward_expand(gf, mapped);
+        res->t_sampling_all.push_back(mapped);
+        for (uint32_t i = 0; i < n_rows; ++i) {
+            auto * token = ggml_view_1d(ctx0, mapped, 1, i*mapped->nb[1]);
+            ggml_build_forward_expand(gf, token);
+            res->t_sampled[i] = token;
+        }
+        return;
+    }
 
     // res->t_logits will contain logits for all tokens that want the logits calculated (logits=1 or output=1)
     GGML_ASSERT(res->t_logits != nullptr && "missing t_logits tensor");

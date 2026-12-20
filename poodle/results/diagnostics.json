@@ -1,0 +1,185 @@
+{
+  "writing-17": {
+    "stock_stable": true,
+    "fork_stable": true,
+    "common_prefix": 13,
+    "variants": {
+      "base": {
+        "matches": [
+          "df7"
+        ],
+        "answer": "Pencils are erasable, allowing easy corrections, and their graphite leaves a light, adjustable line ideal for initial sketching."
+      },
+      "df7+greedy": {
+        "matches": [
+          "df7"
+        ],
+        "answer": "Pencils are erasable, allowing easy corrections, and their graphite leaves a light, adjustable line ideal for initial sketching."
+      },
+      "df7+split=4": {
+        "matches": [
+          "df7"
+        ],
+        "answer": "Pencils are erasable, allowing easy corrections, and their graphite leaves a light, adjustable line ideal for initial sketching."
+      },
+      "df7+k=32768": {
+        "matches": [
+          "df7"
+        ],
+        "answer": "Pencils are erasable, allowing easy corrections, and their graphite leaves a light, adjustable line ideal for initial sketching."
+      },
+      "df7+k=32768+greedy+split=4": {
+        "matches": [
+          "df7"
+        ],
+        "answer": "Pencils are erasable, allowing easy corrections, and their graphite leaves a light, adjustable line ideal for initial sketching."
+      },
+      "ng7df7+n6+k=32768+greedy+adapt": {
+        "matches": [
+          "ng7df7+n6+k=32768+greedy+adapt+split=4"
+        ],
+        "answer": "Pencils are erasable, allowing easy corrections, and come in various hardness levels for different line weights, making them ideal for flexible sketching."
+      },
+      "ng7df7+n6": {
+        "matches": [
+          "df7"
+        ],
+        "answer": "Pencils are erasable, allowing easy corrections, and their graphite leaves a light, adjustable line ideal for initial sketching."
+      },
+      "df7+adapt": {
+        "matches": [
+          "ng7df7+n6+k=32768+greedy+adapt+split=4"
+        ],
+        "answer": "Pencils are erasable, allowing easy corrections, and come in various hardness levels for different line weights, making them ideal for flexible sketching."
+      },
+      "df7+k=32768+greedy+adapt": {
+        "matches": [
+          "ng7df7+n6+k=32768+greedy+adapt+split=4"
+        ],
+        "answer": "Pencils are erasable, allowing easy corrections, and come in various hardness levels for different line weights, making them ideal for flexible sketching."
+      }
+    }
+  },
+  "writing-18": {
+    "stock_stable": true,
+    "fork_stable": true,
+    "common_prefix": 8,
+    "variants": {
+      "base": {
+        "matches": [
+          "ng7df7+n6+k=32768+greedy+adapt+split=4"
+        ],
+        "answer": "A red umbrella fell from a sky-blue cloud, landing in a green meadow. It rolled until it found a blue puddle, where it finally stopped, safe and dry."
+      },
+      "df7+greedy": {
+        "matches": [
+          "df7"
+        ],
+        "answer": "A red umbrella fell from a sky-blue sky. It landed in a puddle, then rolled into a flower pot. Now it rests, dry and whole, under a green leaf."
+      },
+      "df7+split=4": {
+        "matches": [
+          "df7"
+        ],
+        "answer": "A red umbrella fell from a sky-blue sky. It landed in a puddle, then rolled into a flower pot. Now it rests, dry and whole, under a green leaf."
+      },
+      "df7+k=32768": {
+        "matches": [
+          "df7"
+        ],
+        "answer": "A red umbrella fell from a sky-blue sky. It landed in a puddle, then rolled into a flower pot. Now it rests, dry and whole, under a green leaf."
+      },
+      "df7+k=32768+greedy+split=4": {
+        "matches": [
+          "df7"
+        ],
+        "answer": "A red umbrella fell from a sky-blue sky. It landed in a puddle, then rolled into a flower pot. Now it rests, dry and whole, under a green leaf."
+      },
+      "ng7df7+n6+k=32768+greedy+adapt": {
+        "matches": [
+          "ng7df7+n6+k=32768+greedy+adapt+split=4"
+        ],
+        "answer": "A red umbrella fell from a sky-blue cloud, landing in a green meadow. It rolled until it found a blue puddle, where it finally stopped, safe and dry."
+      },
+      "ng7df7+n6": {
+        "matches": [
+          "df7"
+        ],
+        "answer": "A red umbrella fell from a sky-blue sky. It landed in a puddle, then rolled into a flower pot. Now it rests, dry and whole, under a green leaf."
+      },
+      "df7+adapt": {
+        "matches": [
+          "ng7df7+n6+k=32768+greedy+adapt+split=4"
+        ],
+        "answer": "A red umbrella fell from a sky-blue cloud, landing in a green meadow. It rolled until it found a blue puddle, where it finally stopped, safe and dry."
+      },
+      "df7+k=32768+greedy+adapt": {
+        "matches": [
+          "ng7df7+n6+k=32768+greedy+adapt+split=4"
+        ],
+        "answer": "A red umbrella fell from a sky-blue cloud, landing in a green meadow. It rolled until it found a blue puddle, where it finally stopped, safe and dry."
+      }
+    }
+  },
+  "writing-27": {
+    "stock_stable": true,
+    "fork_stable": true,
+    "common_prefix": 22,
+    "variants": {
+      "base": {
+        "matches": [
+          "ng7df7+n6+k=32768+greedy+adapt+split=4"
+        ],
+        "answer": "Welcome to Sparrow, your weekly newsletter on the latest in birdwatching, nature, and outdoor adventures. Join us as we explore the world through the eyes of the sparrow."
+      },
+      "df7+greedy": {
+        "matches": [
+          "df7"
+        ],
+        "answer": "Welcome to Sparrow, your weekly newsletter on the latest in birdwatching, nature, and outdoor adventures. Each issue brings you closer to the wild with expert tips, stunning photos, and inspiring stories."
+      },
+      "df7+split=4": {
+        "matches": [
+          "df7"
+        ],
+        "answer": "Welcome to Sparrow, your weekly newsletter on the latest in birdwatching, nature, and outdoor adventures. Each issue brings you closer to the wild with expert tips, stunning photos, and inspiring stories."
+      },
+      "df7+k=32768": {
+        "matches": [
+          "df7"
+        ],
+        "answer": "Welcome to Sparrow, your weekly newsletter on the latest in birdwatching, nature, and outdoor adventures. Each issue brings you closer to the wild with expert tips, stunning photos, and inspiring stories."
+      },
+      "df7+k=32768+greedy+split=4": {
+        "matches": [
+          "df7"
+        ],
+        "answer": "Welcome to Sparrow, your weekly newsletter on the latest in birdwatching, nature, and outdoor adventures. Each issue brings you closer to the wild with expert tips, stunning photos, and inspiring stories."
+      },
+      "ng7df7+n6+k=32768+greedy+adapt": {
+        "matches": [
+          "ng7df7+n6+k=32768+greedy+adapt+split=4"
+        ],
+        "answer": "Welcome to Sparrow, your weekly newsletter on the latest in birdwatching, nature, and outdoor adventures. Join us as we explore the world through the eyes of the sparrow."
+      },
+      "ng7df7+n6": {
+        "matches": [
+          "df7"
+        ],
+        "answer": "Welcome to Sparrow, your weekly newsletter on the latest in birdwatching, nature, and outdoor adventures. Each issue brings you closer to the wild with expert tips, stunning photos, and inspiring stories."
+      },
+      "df7+adapt": {
+        "matches": [
+          "ng7df7+n6+k=32768+greedy+adapt+split=4"
+        ],
+        "answer": "Welcome to Sparrow, your weekly newsletter on the latest in birdwatching, nature, and outdoor adventures. Join us as we explore the world through the eyes of the sparrow."
+      },
+      "df7+k=32768+greedy+adapt": {
+        "matches": [
+          "ng7df7+n6+k=32768+greedy+adapt+split=4"
+        ],
+        "answer": "Welcome to Sparrow, your weekly newsletter on the latest in birdwatching, nature, and outdoor adventures. Join us as we explore the world through the eyes of the sparrow."
+      }
+    }
+  }
+}

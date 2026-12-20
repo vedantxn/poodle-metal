@@ -1,0 +1,167 @@
+#pragma once
+
+#include "speculative.h"
+#include "../src/llama-ext.h"
+
+#include <algorithm>
+#include <cstdlib>
+#include <vector>
+
+// Local, request-scoped shortlist. No learned data, cross-request state, or
+// access to the reference answer. Vocab rank is a cheap prior for common BPEs.
+struct poodle_draft {
+    int initial = 0;
+    int width = 0;
+    bool fixed = false;
+    bool adapt = false;
+    bool trace = false;
+    int poor = 0;
+    int good = 0;
+    bool active = false;
+    std::vector<llama_token> ids;
+    std::vector<uint8_t> seen;
+
+    static int setting(const char * name) {
+        const char * value = std::getenv(name);
+        return value ? std::atoi(value) : 0;
+    }
+
+    poodle_draft() {
+        const int k = setting("POODLE_K");
+        if (k == 4096 || k == 8192 || k == 16384 || k == 32768) {
+            initial = width = k;
+            seen.resize(248320);
+            ids.reserve(32768);
+        }
+        fixed = setting("POODLE_STATIC") == 1;
+        adapt = setting("POODLE_ADAPT") == 1;
+        trace = setting("POODLE_TRACE") == 1;
+    }
+
+    void reset() {
+        width = initial;
+        poor = good = 0;
+    }
+
+    void feedback(int kept, int tried) {
+        if (!initial || fixed || !adapt || !tried) {
+            return;
+        }
+        poor = kept*3 < tried ? poor+1 : 0;
+        good = kept*4 >= tried*3 ? good+1 : 0;
+        if (poor >= 2) {
+            width = width >= 32768 ? 0 : width*2;
+            poor = 0;
+        } else if (good >= 3) {
+            width = width ? std::max(initial, width/2) : 32768;
+            good = 0;
+        }
+    }
+
+    void prepare(llama_context * ctx, const common_speculative_draft_params & dp, bool eligible) {
+        if (!initial || !ctx) {
+            return;
+        }
+        if (!width || !eligible || dp.result_q || !dp.drafting) {
+            if (active) {
+                llama_poodle_shortlist(ctx, {});
+                active = false;
+            }
+            return;
+        }
+        if (fixed && active) {
+            return;
+        }
+        for (auto id : ids) {
+            seen[id] = 0;
+        }
+        ids.clear();
+        auto add = [&](llama_token id) {
+            if (id >= 0 && (size_t) id < seen.size() && !seen[id] && (int) ids.size() < width) {
+                ids.push_back(id);
+                seen[id] = 1;
+            }
+        };
+        // Include delimiters and special tokens even in the static control.
+        for (int i = 248000; i < 248320; ++i) {
+            add(i);
+        }
+        if (!fixed) {
+            add(dp.id_last);
+            for (auto it = dp.prompt->rbegin(); it != dp.prompt->rend() && (int) ids.size() < width/2; ++it) {
+                add(*it);
+            }
+        }
+        // Preserve roughly sequential weight access even for dynamic lists.
+        const auto prefix = ids.size();
+        for (int i = 0; (int) ids.size() < width; ++i) {
+            add(i);
+        }
+        std::sort(ids.begin(), ids.begin()+prefix);
+        std::inplace_merge(ids.begin(), ids.begin()+prefix, ids.end());
+        active = llama_poodle_shortlist(ctx, ids);
+    }
+};
+
+// Per implementation, per request. The moving cost includes synchronization,
+// rejected positions and target replay. Cold estimates are M4 development data.
+struct poodle_policy {
+    int cooldown = 0;
+    int bad = 0;
+    int count = 0;
+    int offered = 0;
+    int64_t begin_us = 0;
+    int64_t drafted_us = 0;
+    double us_per_token = 0;
+    double acceptance = 0;
+    double draft_cost = 0;
+    double verify_cost = 0;
+
+    bool skip() {
+        if (cooldown <= 0) {
+            return false;
+        }
+        --cooldown;
+        return true;
+    }
+
+    int limit(int max, bool mtp) const {
+        if (mtp) {
+            return bad ? std::min(max, 2) : max;
+        }
+        // 8 and 16 verification positions include the leading target token.
+        // The 8-position kernel wins over irregular batch sizes on M4.
+        if (count >= 2 && acceptance > 0.89 && max >= 15 && us_per_token < 11000 &&
+            verify_cost > draft_cost) {
+            return 15;
+        }
+        return std::min(max, 7);
+    }
+
+    void update(int kept, int64_t now, bool lookup, bool adapt) {
+        if (!offered) {
+            return;
+        }
+        const double rate = double(kept)/offered;
+        const double cost = double(now - begin_us)/(1+kept);
+        const double alpha = count ? 0.4 : 1.0;
+        auto observe = [alpha](double & mean, double value) { mean += alpha*(value-mean); };
+        observe(acceptance, rate);
+        observe(us_per_token, cost);
+        observe(draft_cost, drafted_us-begin_us);
+        observe(verify_cost, now-drafted_us);
+        ++count;
+        if (adapt) {
+            // Compare the measured cost per committed token with normal decode.
+            // Use hysteresis so one mismatch does not cause permanent fallback.
+            const double baseline = 32000.0;
+            const bool losing = us_per_token > baseline && rate < 0.35;
+            bad = losing ? bad+1 : 0;
+            if (bad >= 2 || (lookup && kept < 2)) {
+                cooldown = lookup ? 3 : 2;
+                bad = 0;
+            }
+        }
+        offered = 0;
+    }
+};

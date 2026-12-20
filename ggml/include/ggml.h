@@ -2689,6 +2689,15 @@ extern "C" {
 #define GGML_INTERNAL_OP_PARAMS 8
     // the params of an internal op are stored in the op_params of the node, starting at this index
 
+    // Evaluate only the indexed output rows of a contiguous Q6_K Poodle head.
+    GGML_API struct ggml_tensor * ggml_poodle_project(
+            struct ggml_context * ctx,
+            struct ggml_tensor  * weights,
+            struct ggml_tensor  * hidden,
+            struct ggml_tensor  * ids);
+
+    GGML_API bool ggml_is_poodle_project(const struct ggml_tensor * op);
+
     GGML_API struct ggml_tensor * ggml_custom_4d(
             struct ggml_context * ctx,
             enum ggml_type        type,

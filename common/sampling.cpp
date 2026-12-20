@@ -7,6 +7,10 @@
 
 #include "ggml.h"
 
+#ifdef __aarch64__
+#include <arm_neon.h>
+#endif
+
 #include <algorithm>
 #include <cctype>
 #include <climits>
@@ -695,6 +699,45 @@ llama_token common_sampler_sample(struct common_sampler * gsmpl, struct llama_co
     return id;
 }
 
+static const float * poodle_max(const float * data, int n) {
+#ifdef __aarch64__
+    if (n > 0 && n % 16 == 0) {
+        float32x4_t a = vdupq_n_f32(-INFINITY);
+        float32x4_t b = a, c = a, d = a;
+        for (int i = 0; i < n; i += 16) {
+            a = vmaxq_f32(a, vld1q_f32(data+i));
+            b = vmaxq_f32(b, vld1q_f32(data+i+4));
+            c = vmaxq_f32(c, vld1q_f32(data+i+8));
+            d = vmaxq_f32(d, vld1q_f32(data+i+12));
+        }
+        const float value = vmaxvq_f32(vmaxq_f32(vmaxq_f32(a, b), vmaxq_f32(c, d)));
+        if (!std::isnan(value)) {
+            // Resolve ties by first occurrence, matching the greedy CPU chain.
+            return std::find(data, data+n, value);
+        }
+    }
+#endif
+    return std::max_element(data, data+n);
+}
+
+// The greedy verifier needs just the winning id. No probability, grammar,
+// nontrivial penalty, logit bias, custom chain or backend sampling may be bypassed.
+static bool poodle_can_argmax(const common_sampler * s, const llama_vocab * vocab) {
+    static const bool enabled = getenv("POODLE_GREEDY") && atoi(getenv("POODLE_GREEDY")) == 1;
+    if (!enabled || s->grmr || s->rbudget) {
+        return false;
+    }
+    int32_t n_suppress = 0;
+    llama_vocab_get_suppress_tokens(vocab, &n_suppress);
+    const auto & p = s->params;
+    static const common_params_sampling defaults;
+    return !n_suppress && !p.backend_sampling && !p.ignore_eos && p.logit_bias.empty() &&
+           p.n_probs == 0 && p.temp == 0 && p.dynatemp_range == 0 && p.mirostat == 0 &&
+           p.penalty_repeat == 1 && p.penalty_freq == 0 && p.penalty_present == 0 &&
+           p.xtc_probability == 0 && p.dry_multiplier == 0 && p.typ_p == 1 &&
+           p.top_n_sigma < 0 && p.samplers == defaults.samplers;
+}
+
 std::vector<llama_token> common_sampler_sample_and_accept_n(struct common_sampler * gsmpl, struct llama_context * ctx, const std::vector<int> & idxs, const llama_tokens & draft, bool grammar_first) {
     GGML_ASSERT(idxs.size() == draft.size() + 1 && "idxs.size() must be draft.size() + 1");
 
@@ -703,9 +746,24 @@ std::vector<llama_token> common_sampler_sample_and_accept_n(struct common_sample
 
     const llama_vocab * vocab = llama_model_get_vocab(llama_get_model(ctx));
 
+    const bool direct = poodle_can_argmax(gsmpl, vocab);
+    auto sample = [&](int idx) {
+        if (direct) {
+            const float * data = llama_get_logits_ith(ctx, idx);
+            if (data) {
+                const auto * best = poodle_max(data, llama_vocab_n_tokens(vocab));
+                const auto id = (llama_token) (best - data);
+                gsmpl->cur.assign(1, {id, *best, 1.0f});
+                gsmpl->cur_p = {gsmpl->cur.data(), 1, 0, true};
+                return id;
+            }
+        }
+        return common_sampler_sample(gsmpl, ctx, idx, grammar_first);
+    };
+
     size_t i = 0;
     for (; i < draft.size(); i++) {
-        const llama_token id = common_sampler_sample(gsmpl, ctx, idxs[i], grammar_first);
+        const llama_token id = sample(idxs[i]);
 
         common_sampler_accept(gsmpl, id, true);
 
@@ -719,7 +777,7 @@ std::vector<llama_token> common_sampler_sample_and_accept_n(struct common_sample
     }
 
     if (i == draft.size()) {
-        const llama_token id = common_sampler_sample(gsmpl, ctx, idxs[i], grammar_first);
+        const llama_token id = sample(idxs[i]);
 
         common_sampler_accept(gsmpl, id, true);
 

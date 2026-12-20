@@ -6394,6 +6394,49 @@ struct ggml_tensor * ggml_custom_4d(
     return result;
 }
 
+// The CPU callback doubles as an unambiguous tag. Other custom ops must never
+// be claimed by the Metal backend just because their shapes happen to agree.
+static void ggml_poodle_forward(struct ggml_tensor * dst, int ith, int nth, void * userdata) {
+    GGML_UNUSED(userdata);
+    const struct ggml_tensor * w = dst->src[0];
+    const struct ggml_tensor * x = dst->src[1];
+    const int32_t * ids = dst->src[2]->data;
+    float row[2560];
+    for (int64_t i = ith; i < dst->ne[0]; i += nth) {
+        GGML_ASSERT(ids[i] >= 0 && ids[i] < w->ne[1]);
+        ggml_get_type_traits(w->type)->to_float((const char *) w->data + ids[i]*w->nb[1], row, w->ne[0]);
+        for (int64_t j = 0; j < x->ne[1]; ++j) {
+            const float * in = (const float *) x->data + j*w->ne[0];
+            float acc = 0;
+            for (int k = 0; k < 2560; ++k) {
+                acc += row[k]*in[k];
+            }
+            ((float *) dst->data)[i + j*dst->ne[0]] = acc;
+        }
+    }
+}
+
+bool ggml_is_poodle_project(const struct ggml_tensor * op) {
+    if (op->op != GGML_OP_CUSTOM) {
+        return false;
+    }
+    struct ggml_custom_op_params params;
+    memcpy(&params, op->op_params, sizeof(params));
+    return params.fun == ggml_poodle_forward;
+}
+
+struct ggml_tensor * ggml_poodle_project(struct ggml_context * ctx, struct ggml_tensor * weights,
+        struct ggml_tensor * hidden, struct ggml_tensor * ids) {
+    GGML_ASSERT(weights->type == GGML_TYPE_Q6_K && ggml_is_matrix(weights) && ggml_is_contiguous(weights));
+    GGML_ASSERT(hidden->type == GGML_TYPE_F32 && ggml_is_matrix(hidden) && ggml_is_contiguous(hidden));
+    GGML_ASSERT(ids->type == GGML_TYPE_I32 && ggml_is_vector(ids) && ggml_is_contiguous(ids));
+    GGML_ASSERT(weights->ne[0] == 2560 && hidden->ne[0] == weights->ne[0]);
+    GGML_ASSERT(ids->ne[0] > 0 && ids->ne[0] <= weights->ne[1] && weights->ne[1] <= 248320);
+    struct ggml_tensor * args[] = { weights, hidden, ids };
+    return ggml_custom_4d(ctx, GGML_TYPE_F32, ids->ne[0], hidden->ne[1], 1, 1,
+                          args, 3, ggml_poodle_forward, GGML_N_TASKS_MAX, NULL);
+}
+
 struct ggml_tensor * ggml_custom_inplace(
         struct ggml_context * ctx,
         struct ggml_tensor  * a,

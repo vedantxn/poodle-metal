@@ -42,6 +42,7 @@ struct ggml_metal {
     bool use_graph_optimize;
 
     int debug_graph;
+    bool poodle_trace;
 
     struct ggml_metal_fusion_info * finfo;
 
@@ -144,6 +145,7 @@ ggml_metal_t ggml_metal_init(ggml_metal_device_t dev) {
         {
             const char * val = getenv("GGML_METAL_GRAPH_DEBUG");
             res->debug_graph = val ? atoi(val) : 0;
+            res->poodle_trace = getenv("POODLE_TRACE") && atoi(getenv("POODLE_TRACE")) == 1;
         }
 
         res->use_graph_optimize = true;
@@ -252,6 +254,8 @@ const char * ggml_metal_get_name(ggml_metal_t ctx) {
 }
 
 void ggml_metal_synchronize(ggml_metal_t ctx) {
+    const int64_t start = ctx->poodle_trace && ctx->cmd_buf_last ? ggml_time_us() : 0;
+    double gpu = 0;
     // wait for any backend operations to finish
     if (ctx->cmd_buf_last) {
         [ctx->cmd_buf_last waitUntilCompleted];
@@ -269,6 +273,9 @@ void ggml_metal_synchronize(ggml_metal_t ctx) {
             }
 
             MTLCommandBufferStatus status = [cmd_buf status];
+            if (start && ctx->cmd_bufs_ext.count == 0) {
+                gpu += cmd_buf.GPUEndTime - cmd_buf.GPUStartTime;
+            }
             if (status != MTLCommandBufferStatusCompleted) {
                 GGML_LOG_ERROR("%s: error: command buffer %d failed with status %d\n", __func__, cb_idx, (int) status);
                 if (status == MTLCommandBufferStatusError) {
@@ -284,6 +291,9 @@ void ggml_metal_synchronize(ggml_metal_t ctx) {
     if (ctx->cmd_bufs_ext.count > 0) {
         for (size_t i = 0; i < ctx->cmd_bufs_ext.count; ++i) {
             id<MTLCommandBuffer> cmd_buf = ctx->cmd_bufs_ext[i];
+            if (start) {
+                gpu += cmd_buf.GPUEndTime - cmd_buf.GPUStartTime;
+            }
 
             MTLCommandBufferStatus status = [cmd_buf status];
             if (status != MTLCommandBufferStatusCompleted) {
@@ -308,6 +318,9 @@ void ggml_metal_synchronize(ggml_metal_t ctx) {
         [ctx->cmd_bufs_ext removeAllObjects];
     }
 
+    if (start) {
+        fprintf(stderr, "poodle_sync gpu_us=%.1f host_wait_us=%lld\n", gpu*1e6, (long long) (ggml_time_us() - start));
+    }
     @autoreleasepool {
         [ctx->buf_refs removeAllObjects];
     }

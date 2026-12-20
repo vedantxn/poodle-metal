@@ -1,0 +1,264 @@
+{
+  "all": {
+    "prompts": 100,
+    "speed": [
+      1.1467573929243648,
+      1.1173465492803996,
+      1.1769550920054528
+    ],
+    "wall_ratio": [
+      0.9294808323498904,
+      0.9070096822601782,
+      0.952117026245605
+    ],
+    "mismatches": [
+      [
+        "writing-17",
+        0
+      ],
+      [
+        "writing-17",
+        1
+      ],
+      [
+        "writing-17",
+        2
+      ],
+      [
+        "writing-18",
+        0
+      ],
+      [
+        "writing-18",
+        1
+      ],
+      [
+        "writing-18",
+        2
+      ],
+      [
+        "writing-27",
+        0
+      ],
+      [
+        "writing-27",
+        1
+      ],
+      [
+        "writing-27",
+        2
+      ]
+    ],
+    "df7": {
+      "tps": 52.2644668547219,
+      "ms": 1029.2303912673378,
+      "prefill_ms": 408.75529,
+      "rss_mib": 3887.8125,
+      "acceptance": 0.534133042529989,
+      "code_examples": 75,
+      "passed": 267,
+      "requests": 300,
+      "capped": 0
+    },
+    "ng7df7+n6+k=32768+greedy+adapt+split=4": {
+      "tps": 59.93466375290278,
+      "ms": 947.5023583613802,
+      "prefill_ms": 403.56466,
+      "rss_mib": 3887.921875,
+      "acceptance": 0.5603244605449678,
+      "code_examples": 75,
+      "passed": 270,
+      "requests": 300,
+      "capped": 0
+    }
+  },
+  "writing": {
+    "prompts": 25,
+    "speed": [
+      1.1316051959700406,
+      1.0620257587680118,
+      1.201298052644175
+    ],
+    "wall_ratio": [
+      0.9080510367382165,
+      0.8557429942234641,
+      0.9659349210700242
+    ],
+    "mismatches": [
+      [
+        "writing-17",
+        0
+      ],
+      [
+        "writing-17",
+        1
+      ],
+      [
+        "writing-17",
+        2
+      ],
+      [
+        "writing-18",
+        0
+      ],
+      [
+        "writing-18",
+        1
+      ],
+      [
+        "writing-18",
+        2
+      ],
+      [
+        "writing-27",
+        0
+      ],
+      [
+        "writing-27",
+        1
+      ],
+      [
+        "writing-27",
+        2
+      ]
+    ],
+    "df7": {
+      "tps": 25.373210668525452,
+      "ms": 1421.9940767297521,
+      "prefill_ms": 312.97316,
+      "rss_mib": 3886.109375,
+      "acceptance": 0.18360333824251351,
+      "code_examples": 0,
+      "passed": 72,
+      "requests": 75,
+      "capped": 0
+    },
+    "ng7df7+n6+k=32768+greedy+adapt+split=4": {
+      "tps": 28.71245703094587,
+      "ms": 1282.050433368422,
+      "prefill_ms": 300.5682,
+      "rss_mib": 3886.375,
+      "acceptance": 0.2038066723695466,
+      "code_examples": 0,
+      "passed": 75,
+      "requests": 75,
+      "capped": 0
+    }
+  },
+  "code": {
+    "prompts": 25,
+    "speed": [
+      1.148377365804108,
+      1.10638382233354,
+      1.1843809416840012
+    ],
+    "wall_ratio": [
+      0.9697145923112812,
+      0.9409152623283188,
+      1.0051960695960642
+    ],
+    "mismatches": [],
+    "df7": {
+      "tps": 53.936811816452604,
+      "ms": 576.2425749842077,
+      "prefill_ms": 372.10072,
+      "rss_mib": 3886.1875,
+      "acceptance": 0.5767195767195767,
+      "code_examples": 75,
+      "passed": 75,
+      "requests": 75,
+      "capped": 0
+    },
+    "ng7df7+n6+k=32768+greedy+adapt+split=4": {
+      "tps": 61.939813873649776,
+      "ms": 559.8695517191663,
+      "prefill_ms": 380.904,
+      "rss_mib": 3886.328125,
+      "acceptance": 0.5849056603773585,
+      "code_examples": 75,
+      "passed": 75,
+      "requests": 75,
+      "capped": 0
+    }
+  },
+  "tool": {
+    "prompts": 25,
+    "speed": [
+      1.1292081946482024,
+      1.0751986693445694,
+      1.1828779979235788
+    ],
+    "wall_ratio": [
+      0.9252010721928982,
+      0.8892698371895976,
+      0.9616245299988839
+    ],
+    "mismatches": [],
+    "df7": {
+      "tps": 69.41780683548937,
+      "ms": 901.4564850390889,
+      "prefill_ms": 385.15016,
+      "rss_mib": 3886.609375,
+      "acceptance": 0.781021897810219,
+      "code_examples": 0,
+      "passed": 45,
+      "requests": 75,
+      "capped": 0
+    },
+    "ng7df7+n6+k=32768+greedy+adapt+split=4": {
+      "tps": 78.38715633314062,
+      "ms": 833.6922516790219,
+      "prefill_ms": 376.68024,
+      "rss_mib": 3886.734375,
+      "acceptance": 0.7361111111111112,
+      "code_examples": 0,
+      "passed": 45,
+      "requests": 75,
+      "capped": 0
+    }
+  },
+  "edit": {
+    "prompts": 25,
+    "speed": [
+      1.1785082207903965,
+      1.1160426002538546,
+      1.2488030859903323
+    ],
+    "wall_ratio": [
+      0.9161602312798013,
+      0.8687289123982797,
+      0.9650564866438897
+    ],
+    "mismatches": [],
+    "df7": {
+      "tps": 78.54065383999652,
+      "ms": 1217.2284283163026,
+      "prefill_ms": 564.79712,
+      "rss_mib": 3887.8125,
+      "acceptance": 0.9149463253509497,
+      "code_examples": 0,
+      "passed": 75,
+      "requests": 75,
+      "capped": 0
+    },
+    "ng7df7+n6+k=32768+greedy+adapt+split=4": {
+      "tps": 92.5608062166887,
+      "ms": 1114.3971966789104,
+      "prefill_ms": 556.1062,
+      "rss_mib": 3887.921875,
+      "acceptance": 0.8455598455598455,
+      "code_examples": 0,
+      "passed": 75,
+      "requests": 75,
+      "capped": 0
+    }
+  },
+  "gates": {
+    "minimum": false,
+    "goal": false,
+    "latency": true,
+    "categories": true,
+    "identical": false,
+    "quality": true
+  }
+}

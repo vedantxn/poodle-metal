@@ -16,6 +16,9 @@
 // llama architecture queries
 //
 
+// Single-sequence greedy MTP/DFlash only. Empty ids restore full draft logits.
+LLAMA_API bool llama_poodle_shortlist(llama_context * ctx, const std::vector<llama_token> & ids);
+
 // all the LLM architectures known to the library
 LLAMA_API std::vector<llm_arch> llama_arch_all();
 

@@ -5349,6 +5349,11 @@ private:
 
             // verify and try to accept the draft
             {
+                static const bool poodle_trace = getenv("POODLE_TRACE") && atoi(getenv("POODLE_TRACE")) == 1;
+                if (poodle_trace) {
+                    llama_synchronize(slot.ctx_tgt);
+                }
+                const int64_t sampling_start = poodle_trace ? ggml_time_us() : 0;
                 common_sampler_ptr smpl_save(common_sampler_clone(slot.smpl.get()));
 
                 GGML_ASSERT(spec_i_batch.size() == n_draft + 1);
@@ -5374,6 +5379,10 @@ private:
 
                 GGML_ASSERT(accepted.size() >= 1);
 
+                if (poodle_trace) {
+                    SLT_INF(slot, "poodle_sample us=%lld rollback=%zu\n",
+                            (long long) (ggml_time_us()-sampling_start), slot.spec_draft.size()+1-accepted.size());
+                }
                 const uint32_t n_rollback = slot.spec_draft.size() + 1 - accepted.size();
 
                 // the recurrent snapshots are only guaranteed for batches of up to n_rs_seq + 1 tokens, so a longer draft uses its checkpoint

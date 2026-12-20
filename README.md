@@ -1,3 +1,5 @@
+> **Poodle Metal** · [Build and run the Apple Silicon fork](poodle/README.md) · [Benchmark results and limitations](poodle/RESULTS.md)
+
 # llama.cpp
 
 ![llama.cpp](https://raw.githubusercontent.com/ggml-org/llama-brand/refs/heads/master/logo/svg/cover/llama-cpp/cover-llama-cpp-dark.svg)

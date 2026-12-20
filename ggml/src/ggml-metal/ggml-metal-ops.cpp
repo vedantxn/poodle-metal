@@ -509,6 +509,10 @@ static int ggml_metal_op_encode_impl(ggml_metal_op_t ctx, int idx) {
             {
                 n_fuse = ggml_metal_op_pool_2d(ctx, idx);
             } break;
+        case GGML_OP_CUSTOM:
+            GGML_ASSERT(ggml_is_poodle_project(node));
+            n_fuse = ggml_metal_op_poodle(ctx, idx, true);
+            break;
         case GGML_OP_ARGMAX:
             {
                 n_fuse = ggml_metal_op_argmax(ctx, idx);
@@ -2652,11 +2656,12 @@ static int ggml_metal_op_mul_mat_mma(ggml_metal_op_t ctx, int idx) {
     GGML_TENSOR_LOCALS( int32_t, ne,  op,         ne);
 
     // the MMA store adds the residual when the table fuses the ADD after this mat-mul
-    const int  n_fuse   = ggml_metal_op_try_fusion(ctx, idx, GGML_METAL_FUSION_MUL_MAT_ADD);
+    const bool indexed  = ggml_is_poodle_project(op);
+    const int  n_fuse   = indexed ? 1 : ggml_metal_op_try_fusion(ctx, idx, GGML_METAL_FUSION_MUL_MAT_ADD);
     const bool fuse_add = n_fuse > 1;
 
     const ggml_tensor * dst = op;
-    const ggml_tensor * res = dst;
+    const ggml_tensor * res = indexed ? op->src[2] : dst;
 
     if (fuse_add) {
         dst = ctx->node(idx + n_fuse - 1);
@@ -2699,7 +2704,9 @@ static int ggml_metal_op_mul_mat_mma(ggml_metal_op_t ctx, int idx) {
     const int rows0 = pipeline.nr0;
     const int rows1 = pipeline.nr1;
 
-    ggml_metal_encoder_dispatch_threadgroups(enc, (ne01 + rows0 - 1)/rows0, (ne11 + rows1 - 1)/rows1, ne12*ne13, 32, pipeline.nsg, 1);
+    // Indexed stores use a compact output. The physical weight tensor still
+    // has ne01 rows and is kept intact for subsequent full verification.
+    ggml_metal_encoder_dispatch_threadgroups(enc, (ne0 + rows0 - 1)/rows0, (ne11 + rows1 - 1)/rows1, ne12*ne13, 32, pipeline.nsg, 1);
 
     return n_fuse;
 }
@@ -2823,8 +2830,47 @@ static void ggml_metal_op_mul_mat_scale(ggml_metal_op_t ctx, const ggml_tensor *
     ggml_metal_encoder_dispatch_threadgroups(enc, op->ne[1], op->ne[2]*op->ne[3], 1, nth, 1, 1);
 }
 
+// Each SIMD group streams one weight row, accumulating several token positions.
+// Indexed and dense scoring share the very same inner loop.
+int ggml_metal_op_poodle(ggml_metal_op_t ctx, int idx, bool indexed) {
+    ggml_tensor * op = ctx->node(idx);
+    static const bool scalar = getenv("POODLE_SCALAR") && atoi(getenv("POODLE_SCALAR")) == 1;
+    if (indexed && !scalar && op->ne[0] % 32 == 0 && ggml_metal_device_get_props(ctx->dev)->has_simdgroup_mm &&
+        ggml_metal_op_mul_mat_use_mma(op)) {
+        return ggml_metal_op_mul_mat_mma(ctx, idx);
+    }
+    auto enc = ctx->enc;
+    const uint32_t rows = (uint32_t) op->ne[1];
+    const uint32_t tile = rows >= 16 ? 16 : rows >= 8 ? 8 : rows >= 4 ? 4 : rows >= 2 ? 2 : 1;
+    uint32_t args[] = { (uint32_t) op->src[0]->ne[0], (uint32_t) op->ne[0],
+                              rows, (uint32_t) op->src[0]->ne[1], (uint32_t) indexed };
+    auto pipeline = ggml_metal_library_get_pipeline_poodle(ctx->lib, op->src[0]->type == GGML_TYPE_Q4_K, tile);
+    ggml_metal_encoder_set_pipeline(enc, pipeline);
+    ggml_metal_encoder_set_bytes(enc, args, sizeof(args), 0);
+    ggml_metal_encoder_set_buffer(enc, ggml_metal_get_buffer_id(op->src[0]), 1);
+    ggml_metal_encoder_set_buffer(enc, ggml_metal_get_buffer_id(op->src[1]), 2);
+    ggml_metal_encoder_set_buffer(enc, ggml_metal_get_buffer_id(op->src[indexed ? 2 : 1]), 3);
+    ggml_metal_encoder_set_buffer(enc, ggml_metal_get_buffer_id(op), 4);
+    ggml_metal_encoder_dispatch_threadgroups(enc, (op->ne[0] + 3)/4, (rows + tile - 1)/tile, 1, 128, 1, 1);
+    return 1;
+}
+
 static int ggml_metal_op_mul_mat_impl(ggml_metal_op_t ctx, int idx) {
     ggml_tensor * op = ctx->node(idx);
+
+    // Research switch, off by default. No batched experts, strided inputs or scaled products.
+    static const bool verify = getenv("POODLE_VERIFY") && atoi(getenv("POODLE_VERIFY")) == 1;
+    if (verify && (op->ne[1] == 2 || op->ne[1] == 4 || op->ne[1] == 8 || op->ne[1] == 16)) {
+        const auto * w = op->src[0];
+        const auto * x = op->src[1];
+        if ((w->type == GGML_TYPE_Q4_K || w->type == GGML_TYPE_Q6_K) &&
+            (w->ne[0] == 2560 || w->ne[0] == 9216) && w->ne[1] <= 248320 &&
+            x->type == GGML_TYPE_F32 && op->type == GGML_TYPE_F32 &&
+            ggml_is_matrix(w) && ggml_is_matrix(x) && ggml_is_contiguous(w) &&
+            ggml_is_contiguous(x) && ggml_is_contiguous(op) && !op->src[2]) {
+            return ggml_metal_op_poodle(ctx, idx, false);
+        }
+    }
 
     ggml_metal_library_t lib = ctx->lib;
     ggml_metal_encoder_t enc = ctx->enc;

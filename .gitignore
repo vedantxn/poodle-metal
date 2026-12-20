@@ -152,3 +152,7 @@ a.out.*
 
 AGENTS.local.md
 .pi/SYSTEM.md
+
+# Local Poodle weights, server logs and machine-specific builds
+/.lab/
+/build-metal/

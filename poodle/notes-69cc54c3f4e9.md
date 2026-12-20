@@ -1,0 +1,7 @@
+### Token differences and interruptions
+
+Each engine was internally consistent across three repeats. Nine of 300 paired responses differed, all on the same three writing prompts. The first 13, 8 and 22 tokens matched on writing-17, writing-18 and writing-27 respectively. No differences appeared in code, tool JSON or edits. The three extra passed checks reflect one newsletter response repeated three times. Stock produced 31 words and the fork 28 against a 30-word limit. This does not establish a general quality improvement.
+
+In [post-test replays](results/diagnostics.json), adaptive scheduling alone reproduced all three fork answers. With scheduling fixed, the shortlist, greedy verifier and reduction tuning combined matched stock DFlash on all three. Plain decoding agreed with stock DFlash once and the fork twice. Changing the schedule can change verification batch shapes. The replays isolate the setting associated with the divergence, without establishing its precise floating-point cause. These replays were excluded from selection and speed estimates.
+
+The first 320 requests were preserved when the benchmark paused for a resident Paws server. The resumed runner checked the frozen configuration, binary hashes and recorded request order. The last 280 requests allowed idle Paws residency, with process CPU-time checks before and after each request to detect overlapping inference. Two sleep interruptions were detected and retried. The monitor cannot rule out every competing GPU workload.

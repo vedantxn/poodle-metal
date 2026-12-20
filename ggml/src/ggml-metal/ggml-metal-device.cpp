@@ -902,7 +902,7 @@ static size_t ggml_metal_mul_mv_mma_smem(int nsg, int nt, int rt, bool lut256) {
 static ggml_metal_mma_tiling ggml_metal_op_mul_mat_mma_tiling(const ggml_tensor * op) {
     const ggml_type type = op->src[0]->type;
     const int64_t   ne00 = op->src[0]->ne[0];
-    const int64_t   ne01 = op->src[0]->ne[1];
+    const int64_t   ne01 = op->ne[0];
 
     ggml_metal_mma_tiling res;
     res.rt = ggml_metal_mul_mv_mma_rt(op);
@@ -914,6 +914,16 @@ static ggml_metal_mma_tiling ggml_metal_op_mul_mat_mma_tiling(const ggml_tensor 
         nsg = GGML_METAL_MMA_NSG_FEW_ROWS;
     } else if (ne01 <= GGML_METAL_MMA_MANY_ROWS) {
         nsg = GGML_METAL_MMA_NSG_MID_ROWS;
+    }
+    // The stock split-K heuristic was calibrated on a different GPU. For
+    // Poodle's frequent small verification matrices, tune the split separately.
+    static const int split = getenv("POODLE_SPLIT") ? atoi(getenv("POODLE_SPLIT")) : 0;
+    const bool tune = (split == 1 || split == 2 || split == 4 || split == 8 || split == 16) &&
+                      (type == GGML_TYPE_Q4_K || type == GGML_TYPE_Q6_K) &&
+                      (ne00 == 2560 || ne00 == 9216) && ggml_is_matrix(op->src[0]) &&
+                      ggml_is_matrix(op->src[1]) && op->ne[1] <= 16;
+    if (tune) {
+        nsg = split;
     }
     res.nsg = ggml_metal_halve_to_limit(nsg, n_steps);
 
@@ -952,7 +962,8 @@ ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_mul_mv_mma(ggml_
     // the specialized kernels unroll over a compile-time row length
     const int ne00 = ggml_metal_mul_mv_mma_kind(tsrc0, rt) != GGML_METAL_MMA_KIND_GEN ? op->src[0]->ne[0] : 0;
 
-    snprintf(base, 256, "kernel_mul_mv_mma_%s_%s_nt%d_rt%d", ggml_type_name(tsrc0), ggml_type_name(tsrc1), nt, rt);
+    const char * name0 = ggml_is_poodle_project(op) ? "poodle" : ggml_type_name(tsrc0);
+    snprintf(base, 256, "kernel_mul_mv_mma_%s_%s_nt%d_rt%d", name0, ggml_type_name(tsrc1), nt, rt);
     snprintf(name, 256, "%s_nsg=%d_ne12=%d_r2=%d_r3=%d_ne00=%d_add=%d", base, nsg, ne12, r2, r3, ne00, add);
 
     ggml_metal_pipeline_with_params res = ggml_metal_library_get_pipeline(lib, name);
@@ -1643,6 +1654,16 @@ ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_mul_mv_id(ggml_m
     res.nsg  = nsg;
     res.smem = smem;
 
+    return res;
+}
+
+ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_poodle(ggml_metal_library_t lib, bool q4, int rows) {
+    char name[64];
+    snprintf(name, sizeof(name), "kernel_poodle_q%d_%d", q4 ? 4 : 6, rows);
+    auto res = ggml_metal_library_get_pipeline(lib, name);
+    if (!res.pipeline) {
+        res = ggml_metal_library_compile_pipeline(lib, name, name, nullptr);
+    }
     return res;
 }
 

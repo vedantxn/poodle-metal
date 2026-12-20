@@ -1,0 +1,59 @@
+{
+  "config": {
+    "request": {
+      "model": "local",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Change the health check interval to 45 seconds. Preserve everything else exactly, including whitespace. Return only the full edited text without explanations or code fences.\n\n{\n  \"name\": \"search-worker\",\n  \"environment\": \"staging\",\n  \"version\": \"0.8.4\",\n  \"server\": {\n    \"bind\": \"127.0.0.1\",\n    \"port\": 8092,\n    \"workers\": 6,\n    \"read_timeout_seconds\": 30,\n    \"write_timeout_seconds\": 30\n  },\n  \"health_check\": {\n    \"path\": \"/ready\",\n    \"interval_seconds\": 15,\n    \"failure_threshold\": 3\n  },\n  \"logging\": {\n    \"level\": \"info\",\n    \"format\": \"json\",\n    \"include_request_id\": true\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"channel\": \"search-oncall\"\n  }\n}"
+        }
+      ],
+      "temperature": 0,
+      "seed": 42,
+      "max_tokens": 320,
+      "cache_prompt": false,
+      "chat_template_kwargs": {
+        "enable_thinking": false
+      }
+    },
+    "expected": "{\n  \"name\": \"search-worker\",\n  \"environment\": \"staging\",\n  \"version\": \"0.8.4\",\n  \"server\": {\n    \"bind\": \"127.0.0.1\",\n    \"port\": 8092,\n    \"workers\": 6,\n    \"read_timeout_seconds\": 30,\n    \"write_timeout_seconds\": 30\n  },\n  \"health_check\": {\n    \"path\": \"/ready\",\n    \"interval_seconds\": 45,\n    \"failure_threshold\": 3\n  },\n  \"logging\": {\n    \"level\": \"info\",\n    \"format\": \"json\",\n    \"include_request_id\": true\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"channel\": \"search-oncall\"\n  }\n}"
+  },
+  "email": {
+    "request": {
+      "model": "local",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Correct the spelling errors in this email. Preserve everything else exactly, including whitespace. Return only the full edited text without explanations or code fences.\n\nHi Sam,\n\nThanks for taking the time to try the new version of our calendar app yesterday. I shared your feedback with the team this morning, and we agreed to make the reminders easier to find. The next build will also let you choose a different time zone for each event.\n\nCould you check whether the attached screenshot shows the right accomodation details for your trip? I copied the hotel name and address from the original booking, but the map looks a little different from the one you sent last week.\n\nWe have a seperate question about the workshop on Friday. Would you prefer to run the demo yourself or have Priya walk everyone through the new settings? Either option works for us. I can bring a spare laptop in case anyone needs one.\n\nThanks again,\nJordan"
+        }
+      ],
+      "temperature": 0,
+      "seed": 42,
+      "max_tokens": 320,
+      "cache_prompt": false,
+      "chat_template_kwargs": {
+        "enable_thinking": false
+      }
+    },
+    "expected": "Hi Sam,\n\nThanks for taking the time to try the new version of our calendar app yesterday. I shared your feedback with the team this morning, and we agreed to make the reminders easier to find. The next build will also let you choose a different time zone for each event.\n\nCould you check whether the attached screenshot shows the right accommodation details for your trip? I copied the hotel name and address from the original booking, but the map looks a little different from the one you sent last week.\n\nWe have a separate question about the workshop on Friday. Would you prefer to run the demo yourself or have Priya walk everyone through the new settings? Either option works for us. I can bring a spare laptop in case anyone needs one.\n\nThanks again,\nJordan"
+  },
+  "python": {
+    "request": {
+      "model": "local",
+      "messages": [
+        {
+          "role": "user",
+          "content": "In the Python function below, exclude archived tasks as well as completed ones by adding \"archived\" to the set of excluded statuses. Preserve everything else exactly, including whitespace. Return only the full edited text without explanations or code fences.\n\nfrom collections import defaultdict\nfrom datetime import date\n\n\ndef group_overdue_tasks(tasks, today=None):\n    \"\"\"Group overdue tasks by owner, sorted by due date.\"\"\"\n    today = today or date.today()\n    grouped = defaultdict(list)\n\n    for task in tasks:\n        if task[\"status\"] in {\"completed\", \"cancelled\"}:\n            continue\n        if task.get(\"due_date\") is None:\n            continue\n\n        due = date.fromisoformat(task[\"due_date\"])\n        if due < today:\n            owner = task.get(\"owner\") or \"Unassigned\"\n            grouped[owner].append(task)\n\n    for items in grouped.values():\n        items.sort(key=lambda task: (task[\"due_date\"], task[\"title\"]))\n\n    return dict(grouped)"
+        }
+      ],
+      "temperature": 0,
+      "seed": 42,
+      "max_tokens": 320,
+      "cache_prompt": false,
+      "chat_template_kwargs": {
+        "enable_thinking": false
+      }
+    },
+    "expected": "from collections import defaultdict\nfrom datetime import date\n\n\ndef group_overdue_tasks(tasks, today=None):\n    \"\"\"Group overdue tasks by owner, sorted by due date.\"\"\"\n    today = today or date.today()\n    grouped = defaultdict(list)\n\n    for task in tasks:\n        if task[\"status\"] in {\"completed\", \"cancelled\", \"archived\"}:\n            continue\n        if task.get(\"due_date\") is None:\n            continue\n\n        due = date.fromisoformat(task[\"due_date\"])\n        if due < today:\n            owner = task.get(\"owner\") or \"Unassigned\"\n            grouped[owner].append(task)\n\n    for items in grouped.values():\n        items.sort(key=lambda task: (task[\"due_date\"], task[\"title\"]))\n\n    return dict(grouped)"
+  }
+}

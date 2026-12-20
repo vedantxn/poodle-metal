@@ -1702,6 +1702,27 @@ void llama_context::set_embeddings(bool value) {
     cparams.embeddings = value;
 }
 
+bool llama_context::poodle_shortlist(const std::vector<llama_token> & ids) {
+    if (!ids.empty()) {
+        if ((cparams.ctx_type != LLAMA_CONTEXT_TYPE_MTP && model.arch != LLM_ARCH_DFLASH) ||
+            cparams.n_seq_max != 1 || sampling.samplers.count(0) != 1 ||
+            ids.size() > 32768 || ids.front() < 0 || ids.back() >= 248320 ||
+            !std::is_sorted(ids.begin(), ids.end())) {
+            return false;
+        }
+    }
+    if (ids.size() != poodle_ids.size()) {
+        gf_res_prev_active = nullptr; // compact graph shape changed
+    }
+    poodle_ids = ids;
+    cparams.poodle_ids = ids.empty() ? nullptr : &poodle_ids;
+    return true;
+}
+
+bool llama_poodle_shortlist(llama_context * ctx, const std::vector<llama_token> & ids) {
+    return ctx->poodle_shortlist(ids);
+}
+
 void llama_context::set_embeddings_nextn(bool value, bool masked) {
     LLAMA_LOG_DEBUG("%s: value = %d, masked = %d\n", __func__, value, masked);
 
@@ -2313,7 +2334,7 @@ int llama_context::encode(const llama_batch_ext & batch_inp) {
     auto * t_embd_span = ubatch.span ? res->get_embd_span() : nullptr;
 
     // extract logits
-    if (logits.data && t_logits) {
+    if (logits.data && t_logits && !ggml_is_poodle_project(t_logits)) {
         ggml_backend_t backend_res = ggml_backend_sched_get_tensor_backend(sched.get(), t_logits);
         GGML_ASSERT(backend_res != nullptr);
         GGML_ASSERT(logits.data != nullptr);
@@ -2772,7 +2793,7 @@ int llama_context::decode(const llama_batch_ext & batch_inp) {
         auto * t_embd_span = cparams.embeddings && ubatch.span ? res->get_embd_span() : nullptr;
 
         // extract logits
-        if (logits.data && t_logits && n_outputs > 0 && needs_raw_logits(ubatch, sampling.samplers)) {
+        if (logits.data && t_logits && !ggml_is_poodle_project(t_logits) && n_outputs > 0 && needs_raw_logits(ubatch, sampling.samplers)) {
             ggml_backend_t backend_res = ggml_backend_sched_get_tensor_backend(sched.get(), t_logits);
             GGML_ASSERT(backend_res != nullptr);
             GGML_ASSERT(logits.data != nullptr);

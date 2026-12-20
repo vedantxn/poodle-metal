@@ -651,7 +651,7 @@ template [[host_name("kernel_mul_mv_mma_q5_K_f32_nt4_rt2")]] kernel mul_mv_mma_t
 
 // few-row mat-mat for any type with a 16-weight dequantizer: a lane dequantizes 16 consecutive weights of a 64-weight chunk once for all src1 rows.
 // MMA step s at MMA-k index j reads chunk weight 16*(j/2) + 8*(j%2) + s.
-template<short NT, short RT, typename block_q, short nl, void (*dequantize_func)(device const block_q *, short, thread float4x4 &)>
+template<short NT, short RT, typename block_q, short nl, void (*dequantize_func)(device const block_q *, short, thread float4x4 &), bool Indexed = false>
 kernel void kernel_mul_mv_mma_gen(
         constant ggml_metal_kargs_mul_mv_ext & args,
         device const char * src0,
@@ -668,7 +668,15 @@ kernel void kernel_mul_mv_mma_gen(
 
     device const block_q * x[NT];
     FOR_UNROLL (short t = 0; t < NT; ++t) {
-        x[t] = (device const block_q *) mul_mv_mma_src0_row(tile, args, src0, t);
+        if (Indexed) {
+            // The compact row is the output coordinate. Only the weight load
+            // uses the original token id. Indexed projections never fuse ADD.
+            const int r = min(tile.i01 + 8*t + tile.fm, args.ne0 - 1);
+            const uint row = min(((device const uint *) src2)[r], uint(args.ne01 - 1));
+            x[t] = (device const block_q *) (src0 + row*args.nb01);
+        } else {
+            x[t] = (device const block_q *) mul_mv_mma_src0_row(tile, args, src0, t);
+        }
     }
 
     // B lane j = fm reads chunk values 16*(fm/2) + 8*(fm%2) .. +7
@@ -752,6 +760,13 @@ MUL_MV_MMA_GEN("q5_0", block_q5_0, 2,     dequantize_q5_0)
 MUL_MV_MMA_GEN("q5_1", block_q5_1, 2,     dequantize_q5_1)
 MUL_MV_MMA_GEN("q4_K", block_q4_K, QK_NL, dequantize_q4_K)
 MUL_MV_MMA_GEN("q6_K", block_q6_K, QK_NL, dequantize_q6_K)
+
+template [[host_name("kernel_mul_mv_mma_poodle_f32_nt1_rt1")]] kernel mul_mv_mma_t kernel_mul_mv_mma_gen<1, 1, block_q6_K, QK_NL, dequantize_q6_K, true>;
+template [[host_name("kernel_mul_mv_mma_poodle_f32_nt2_rt1")]] kernel mul_mv_mma_t kernel_mul_mv_mma_gen<2, 1, block_q6_K, QK_NL, dequantize_q6_K, true>;
+template [[host_name("kernel_mul_mv_mma_poodle_f32_nt4_rt1")]] kernel mul_mv_mma_t kernel_mul_mv_mma_gen<4, 1, block_q6_K, QK_NL, dequantize_q6_K, true>;
+template [[host_name("kernel_mul_mv_mma_poodle_f32_nt1_rt2")]] kernel mul_mv_mma_t kernel_mul_mv_mma_gen<1, 2, block_q6_K, QK_NL, dequantize_q6_K, true>;
+template [[host_name("kernel_mul_mv_mma_poodle_f32_nt2_rt2")]] kernel mul_mv_mma_t kernel_mul_mv_mma_gen<2, 2, block_q6_K, QK_NL, dequantize_q6_K, true>;
+template [[host_name("kernel_mul_mv_mma_poodle_f32_nt4_rt2")]] kernel mul_mv_mma_t kernel_mul_mv_mma_gen<4, 2, block_q6_K, QK_NL, dequantize_q6_K, true>;
 
 #if defined(GGML_METAL_HAS_BF16)
 MUL_MV_MMA_GEN("bf16",    bfloat4x4,     1,     dequantize_bf16)

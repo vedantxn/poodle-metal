@@ -3693,3 +3693,71 @@ template [[host_name("kernel_mul_mv_id_iq2_s_f32")]]   kernel kernel_mul_mv_id_t
 template [[host_name("kernel_mul_mv_id_iq4_nl_f32")]]  kernel kernel_mul_mv_id_t kernel_mul_mv_id<mmv_fn<kernel_mul_mv_iq4_nl_f32_impl <N_R0_IQ4_NL>>>;
 template [[host_name("kernel_mul_mv_id_iq4_xs_f32")]]  kernel kernel_mul_mv_id_t kernel_mul_mv_id<mmv_fn<kernel_mul_mv_iq4_xs_f32_impl <N_R0_ID_IQ4_XS>>>;
 template [[host_name("kernel_mul_mv_id_tq2_0_f32")]]   kernel kernel_mul_mv_id_t kernel_mul_mv_id<mmv_fn<kernel_mul_mv_tq2_0_f32_impl  <N_R0_TQ2_0>>>;
+
+// Poodle. Consume 16 adjacent elements per lane and unpack a weight only once
+// for the whole tile of verification positions. Four SIMD groups per workgroup.
+inline void poodle_unpack(device const block_q4_K * w, short i, thread float4x4 & f) {
+    // Keep scales in f32. Dividing a small half scale by 16 in half
+    // precision loses bits on the high nibble, especially in layer zero.
+    const short group = 2*(i/4);
+    const uchar2 sm = get_scale_min_k4_just2(group, (i/2)%2, w->scales);
+    device const uchar * q = w->qs + 32*(i/4) + 16*(i%2);
+    const float d = float(w->d)*sm.x;
+    const float bias = float(w->dmin)*sm.y;
+    for (short j = 0; j < 16; ++j) {
+        f[j/4][j%4] = d*((q[j] >> (4*((i/2)%2))) & 15) - bias;
+    }
+}
+inline void poodle_unpack(device const block_q6_K * w, short i, thread float4x4 & f) {
+    dequantize_q6_K(w, i, f);
+}
+
+template<typename Block, ushort Tile>
+kernel void kernel_poodle(
+        constant uint * a [[buffer(0)]],
+        device const Block * w [[buffer(1)]],
+        device const float4 * x [[buffer(2)]],
+        device const int * ids [[buffer(3)]],
+        device float * out [[buffer(4)]],
+        uint3 group [[threadgroup_position_in_grid]],
+        ushort sg [[simdgroup_index_in_threadgroup]],
+        ushort lane [[thread_index_in_simdgroup]]) {
+    const uint k = a[0], m = a[1], n = a[2];
+    const uint dst = group.x*4 + sg;
+    if (dst >= m) { return; }
+    const uint row = a[4] ? uint(ids[dst]) : dst;
+    if (row >= a[3]) { return; }
+    const uint start = group.y*Tile;
+    w += row*(k/256);
+    float acc[Tile] = {};
+    for (uint i = lane; i < k/16; i += 32) {
+        float4x4 f;
+        poodle_unpack(w + i/16, short(i%16), f);
+        #pragma unroll
+        for (ushort j = 0; j < Tile; ++j) {
+            if (start + j < n) {
+                device const float4 * v = x + (start+j)*(k/4) + i*4;
+                acc[j] += dot(f[0], v[0]) + dot(f[1], v[1]) + dot(f[2], v[2]) + dot(f[3], v[3]);
+            }
+        }
+    }
+    #pragma unroll
+    for (ushort j = 0; j < Tile; ++j) {
+        const float sum = simd_sum(acc[j]);
+        if (lane == 0 && start+j < n) { out[(start+j)*m + dst] = sum; }
+    }
+}
+#define POODLE_KERNEL(Q,B,N) \
+    template [[host_name("kernel_poodle_q" #Q "_" #N)]] kernel void kernel_poodle<B,N>( \
+        constant uint *, device const B *, device const float4 *, device const int *, \
+        device float *, uint3, ushort, ushort);
+POODLE_KERNEL(6,block_q6_K,1)
+POODLE_KERNEL(6,block_q6_K,2)
+POODLE_KERNEL(6,block_q6_K,4)
+POODLE_KERNEL(6,block_q6_K,8)
+POODLE_KERNEL(6,block_q6_K,16)
+POODLE_KERNEL(4,block_q4_K,2)
+POODLE_KERNEL(4,block_q4_K,4)
+POODLE_KERNEL(4,block_q4_K,8)
+POODLE_KERNEL(4,block_q4_K,16)
+#undef POODLE_KERNEL

@@ -10,6 +10,7 @@
 #include "ngram-map.h"
 #include "ngram-mod.h"
 #include "sampling.h"
+#include "poodle.h"
 
 #include <algorithm>
 #include <cassert>
@@ -178,6 +179,8 @@ using common_speculative_draft_params_vec = std::vector<common_speculative_draft
 // each implementation has a unique type and a state that is implementation-specific
 // in a subclass of common_speculative_impl
 struct common_speculative_impl {
+    poodle_draft poodle;
+    poodle_policy policy;
     const common_speculative_type type;
 
     uint32_t n_seq;
@@ -1331,6 +1334,10 @@ public:
     void draft(common_speculative_draft_params_vec & dparams) override {
         auto & ctx_dft = params.ctx_dft;
 
+        if (n_seq == 1 && poodle.initial) {
+            poodle.prepare(ctx_dft, dparams[0], backend_chains[0] && !params.probabilistic && params.p_min == 0);
+        }
+
         batch.clear();
 
         // build one batch holding every drafting sequence's noise block into a single decode
@@ -1348,7 +1355,8 @@ public:
 
             const int32_t n = (int32_t) dp.pos0;
 
-            const int32_t n_draft = params.n_max;
+            const int32_t n_draft = poodle.adapt && n_seq == 1 && dp.n_max > 0 ?
+                                    std::min(params.n_max, dp.n_max) : params.n_max;
             const int32_t n_block_tokens = n_draft + 1;
             i_block_beg[seq_id] = batch.size();
             n_block    [seq_id] = n_block_tokens;
@@ -1383,6 +1391,13 @@ public:
 
             // greedily read the predicted block at this sequence's noise positions 1..n_block_tokens-1
             for (int32_t i = 1; i < n_block_tokens; ++i) {
+                if (poodle.active) {
+                    const auto best = llama_get_sampled_token_ith(ctx_dft, beg + i);
+                    if (best != LLAMA_TOKEN_NULL) {
+                        result.push_back(best);
+                        continue;
+                    }
+                }
                 common_sampler_sample(smpl, ctx_dft, beg + i, true);
 
                 const auto * cur_p = common_sampler_get_candidates(smpl, true);
@@ -2302,6 +2317,10 @@ struct common_speculative_impl_draft_mtp : public common_speculative_impl {
     void draft(common_speculative_draft_params_vec & dparams) override {
         auto & ctx_dft = params.ctx_dft;
 
+        if (n_seq == 1 && poodle.initial) {
+            poodle.prepare(ctx_dft, dparams[0], backend_chains[0] && !params.probabilistic && params.p_min == 0);
+        }
+
         batch.clear();
 
         // keep track of which sequences are still drafting
@@ -2379,22 +2398,24 @@ struct common_speculative_impl_draft_mtp : public common_speculative_impl {
 
                 auto * smpl = smpls[seq_id].get();
 
-                const llama_token id_sampled = common_sampler_sample(smpl, ctx_dft, i_last[seq_id], true);
+                const auto best = poodle.active ? llama_get_sampled_token_ith(ctx_dft, i_last[seq_id]) : LLAMA_TOKEN_NULL;
+                const bool compact = best != LLAMA_TOKEN_NULL;
+                const llama_token id_sampled = compact ? best : common_sampler_sample(smpl, ctx_dft, i_last[seq_id], true);
                 const float * h_row = llama_get_embeddings_nextn_ith(ctx_dft, i_last[seq_id]);
 
-                const auto * cur_p = common_sampler_get_candidates(smpl, true);
+                const auto * cur_p = compact ? nullptr : common_sampler_get_candidates(smpl, true);
 
-                for (int k = 0; k < std::min(3, (int) cur_p->size); ++k) {
+                for (int k = 0; !compact && k < std::min(3, (int) cur_p->size); ++k) {
                     SPC_DBG(" - seq_id %d, draft candidate %3d, pos %3d: %6d (%8.3f) '%s'\n",
                             seq_id, k, i, cur_p->data[k].id, cur_p->data[k].p,
                             common_token_to_piece(ctx_dft, cur_p->data[k].id).c_str());
                 }
 
                 // add drafted token for each sequence
-                const llama_token id = dparams.at(seq_id).result_q ? id_sampled : cur_p->data[0].id;
+                const llama_token id = compact || dparams.at(seq_id).result_q ? id_sampled : cur_p->data[0].id;
 
                 // only collect very high-confidence draft tokens
-                if (cur_p->data[0].p < params.p_min) {
+                if (!compact && cur_p->data[0].p < params.p_min) {
                     drafting[seq_id] = false;
                     n_drafting--;
 
@@ -2412,7 +2433,8 @@ struct common_speculative_impl_draft_mtp : public common_speculative_impl {
                     dp.result_q->emplace_back(cur_p->data, cur_p->data + cur_p->size);
                 }
 
-                if (params.n_max <= (int) result.size()) {
+                if (params.n_max <= (int) result.size() ||
+                    (poodle.adapt && n_seq == 1 && dp.n_max > 0 && dp.n_max <= (int) result.size())) {
                     drafting[seq_id] = false;
                     n_drafting--;
                     continue;
@@ -3600,6 +3622,8 @@ void common_speculative_begin(common_speculative * spec, llama_seq_id seq_id, co
 
     for (auto & impl : spec->impls) {
         common_time_meas tm(impl->t_begin_us, !impl->gen_perf);
+        impl->poodle.reset();
+        impl->policy = {};
         impl->begin(seq_id, prompt);
         impl->n_call_begin++;
     }
@@ -3642,11 +3666,41 @@ void common_speculative_draft(common_speculative * spec) {
         }
     }
 
+    GGML_ASSERT(!dparams.empty());
     for (auto & impl : spec->impls) {
+        const bool lookup = impl->type == COMMON_SPECULATIVE_TYPE_NGRAM_SIMPLE;
+        const bool mtp = impl->type == COMMON_SPECULATIVE_TYPE_DRAFT_MTP;
+        const bool supported = lookup || mtp || impl->type == COMMON_SPECULATIVE_TYPE_DRAFT_DFLASH;
+        const bool track = supported && dparams.size() == 1 && dparams[0].drafting &&
+                           (impl->poodle.trace || impl->poodle.adapt);
+        const bool adapt = track && impl->poodle.adapt && !dparams[0].result_q;
+        const int32_t saved_max = dparams[0].n_max;
+        if (adapt) {
+            if (impl->policy.skip()) {
+                continue;
+            }
+            const int limit = impl->policy.limit(impl->n_max, mtp);
+            dparams[0].n_max = saved_max > 0 ? std::min(saved_max, limit) : limit;
+        }
+        if (track) {
+            impl->policy.begin_us = ggml_time_us();
+        }
         {
             common_time_meas tm(impl->t_draft_us, !impl->gen_perf);
             impl->draft(dparams);
             impl->n_call_draft++;
+        }
+        if (adapt && lookup && spec->impls.size() > 1 && dparams[0].result->size() < 7) {
+            // Short suffixes with no long continuation are better left to the neural draft.
+            dparams[0].result->clear();
+        }
+        if (track) {
+            auto & state = impl->policy;
+            state.drafted_us = ggml_time_us();
+            state.offered = (int) dparams[0].result->size();
+            if (dparams[0].n_max > 0) {
+                state.offered = std::min(state.offered, dparams[0].n_max);
+            }
         }
 
         int n_drafting = 0;
@@ -3694,6 +3748,7 @@ void common_speculative_draft(common_speculative * spec) {
             }
         }
 
+        dparams[0].n_max = saved_max;
         if (n_drafting == 0) {
             break;
         }
@@ -3718,6 +3773,18 @@ void common_speculative_accept(common_speculative * spec, llama_seq_id seq_id, u
     }
 
     {
+        auto & state = impl->policy;
+        if (state.offered > 0) {
+            const int64_t now = ggml_time_us();
+            if (impl->poodle.trace) {
+                SPC_INF("poodle_round mode=%s width=%d proposed=%d kept=%d draft_us=%lld verify_us=%lld\n",
+                        common_speculative_type_to_str(impl->type).c_str(),
+                        impl->poodle.active ? impl->poodle.width : 0, state.offered, (int) n_accepted,
+                        (long long) (state.drafted_us-state.begin_us), (long long) (now-state.drafted_us));
+            }
+            impl->poodle.feedback(n_accepted, state.offered);
+            state.update(n_accepted, now, impl->type == COMMON_SPECULATIVE_TYPE_NGRAM_SIMPLE, impl->poodle.adapt);
+        }
         common_time_meas tm(impl->t_accept_us, !impl->gen_perf);
 
         if (impl->n_acc_tokens_per_pos.size() < n_accepted) {

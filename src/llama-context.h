@@ -124,6 +124,7 @@ struct llama_context {
     void set_abort_callback(bool (*abort_callback)(void * data), void * abort_callback_data);
 
     void set_embeddings (bool value);
+    bool poodle_shortlist(const std::vector<llama_token> & ids);
     void set_embeddings_nextn(bool value, bool masked);
     void set_embeddings_layer_inp(uint32_t lid, bool enable);
     void set_embeddings_layer_inp_dev(bool value);
@@ -360,6 +361,7 @@ private:
     const llama_model & model;
 
     llama_cparams cparams;
+    std::vector<llama_token> poodle_ids;
     bool kv_rows_active = false;
 
     llama_adapter_cvec_ptr  cvec;
