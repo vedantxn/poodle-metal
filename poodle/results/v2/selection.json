@@ -1,0 +1,33 @@
+{
+  "scores": {
+    "ng7df7+n6+bs+top+late+policy=2+k=32768+split=4": {
+      "mismatch": [],
+      "sha256": "36e7ae26c8b05e21fcc91a8a2ac63eb03a421c62ea89563b6116967f9d5ba49d",
+      "tps": 55.94469175593061,
+      "ms": 976.8954020750243,
+      "passed": 33
+    },
+    "df7+bs+top+late+split=4+k=32768": {
+      "mismatch": [],
+      "sha256": "36e7ae26c8b05e21fcc91a8a2ac63eb03a421c62ea89563b6116967f9d5ba49d",
+      "tps": 54.60913248244382,
+      "ms": 1003.2494395491085,
+      "passed": 33
+    },
+    "df7": {
+      "mismatch": [],
+      "sha256": "2190facddfb737f62bdd7d51460fbcbcff4aca00bcebe6f79b3a4816af293ff4",
+      "tps": 49.98642333044946,
+      "ms": 1037.1643562233658,
+      "passed": 33
+    },
+    "df7+bs+top+late": {
+      "mismatch": [],
+      "sha256": "36e7ae26c8b05e21fcc91a8a2ac63eb03a421c62ea89563b6116967f9d5ba49d",
+      "tps": 50.991518554024076,
+      "ms": 1023.1496032429277,
+      "passed": 33
+    }
+  },
+  "candidate": "ng7df7+n6+bs+top+late+policy=2+k=32768+split=4"
+}

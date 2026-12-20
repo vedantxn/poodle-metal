@@ -9,6 +9,8 @@ struct llama_grammar;
 
 // sampler chain
 
+bool llama_sampler_only_greedy(llama_sampler * chain);
+
 struct llama_sampler_chain {
     llama_sampler_chain_params params;
 

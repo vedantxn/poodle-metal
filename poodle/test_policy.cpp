@@ -35,5 +35,24 @@ int main() {
         policy.update(7,65000,false,true);
     }
     assert(policy.limit(15,false)==15 && policy.limit(7,false)==7 && policy.limit(3,true)==3);
+    policy = {};
+    auto learn = [&](int kept, int offered, int elapsed) {
+        policy.begin_us = 1000;
+        policy.drafted_us = 9000;
+        policy.offered = offered;
+        policy.update(kept, 1000+elapsed, false, true, true);
+    };
+    assert(policy.choose(15, false) == 7);
+    learn(0, 7, 69000);
+    learn(0, 7, 69000);
+    assert(policy.choose(15, false) == 0);
+    assert(policy.seen[1] == 0);
+    policy = {};
+    for (int i = 0; i < 6; ++i) { learn(3, 7, 66000); }
+    assert(policy.choose(15, false) == 3);
+    policy = {};
+    for (int i = 0; i < 8; ++i) { learn(7, 7, 66000); }
+    assert(policy.choose(15, true) == 15);
+    assert(policy.choose(7, true) == 7);
     assert(!policy.skip());
 }

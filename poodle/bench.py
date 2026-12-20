@@ -47,9 +47,22 @@ def config(name):
             args[args.index("--spec-ngram-simple-size-n") + 1] = opt[1:]
         else:
             k, _, v = opt.partition("=")
-            if k not in ("k", "trace", "verify", "greedy", "split", "static", "adapt", "scalar") or (
-                v and not v.isdigit()
-            ):
+            if k not in (
+                "k",
+                "trace",
+                "verify",
+                "greedy",
+                "split",
+                "static",
+                "adapt",
+                "scalar",
+                "mma",
+                "nt",
+                "late",
+                "top",
+                "policy",
+                "tree",
+            ) or (v and not v.isdigit()):
                 raise ValueError(opt)
             env["POODLE_" + k.upper()] = v or "1"
     return args, env
@@ -103,6 +116,22 @@ def server(name, log, port):
                     {"Authorization": "Bearer " + key, "Content-Type": "application/json"},
                 )
                 resp = conn.getresponse()
+                if body and body.get("stream") and resp.status == 200:
+                    tokens, pieces = [], []
+                    first = None
+                    for raw in resp:
+                        if not raw.startswith(b"data: ") or raw.strip() == b"data: [DONE]":
+                            continue
+                        event = json.loads(raw[6:])
+                        if event.get("content") and first is None:
+                            first = time.perf_counter()
+                        pieces.append(event.get("content", ""))
+                        tokens.extend(event.get("tokens", []))
+                        if event.get("stop"):
+                            if first is None:
+                                raise RuntimeError("empty stream")
+                            return dict(event, content="".join(pieces), tokens=tokens, first=first)
+                    raise RuntimeError("stream ended before final timings")
                 result = json.loads(resp.read())
                 if resp.status != 200:
                     raise RuntimeError(result)
@@ -132,7 +161,7 @@ def server(name, log, port):
                     p.wait()
 
 
-def generate(request, prompt, n=96):
+def generate(request, prompt, n=96, stream=False):
     formatted = "<|im_start|>user\n" + prompt + "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
     start = time.perf_counter()
     r = request(
@@ -143,12 +172,14 @@ def generate(request, prompt, n=96):
             "temperature": 0,
             "seed": 42,
             "return_tokens": True,
-            "stream": False,
+            "stream": stream,
         }
     )
     wall = (time.perf_counter() - start) * 1000
     t = r["timings"]
     assert not t["cache_n"] and t["predicted_n"] > 1 and r["tokens"] and t["prompt_n"] > 1, r
+    if stream:
+        t["ttft_ms"] = (r["first"] - start) * 1000
     return dict(wall_ms=wall, **t, content=r["content"], tokens=r["tokens"], stop=r["stop_type"])
 
 

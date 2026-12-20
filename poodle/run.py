@@ -14,7 +14,9 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("prompt", nargs="?", help="read from stdin if omitted")
     p.add_argument(
-        "--mode", choices=["auto", "edit", "fixed", "mtp", "plain", "dflash", "lookup"], default="auto"
+        "--mode",
+        choices=["auto", "edit", "fixed", "mtp", "plain", "dflash", "lookup", "v2"],
+        default="auto",
     )
     p.add_argument("--max-tokens", type=int, default=256)
     p.add_argument(
@@ -42,6 +44,7 @@ def main():
     if lock.exists():
         selected = json.loads(lock.read_text())["candidate"]
     modes = {
+        "v2": "ng7df7+n6+bs+top+late+policy=2+k=32768+split=4",
         "plain": "base",
         "fixed": "df7+k=32768+greedy+split=4",
         "lookup": "ng16",
@@ -49,6 +52,9 @@ def main():
         "edit": "ng7df7+n6+k=32768+greedy+adapt",
         "mtp": "ng7mtp3+n6+k=16384+greedy+adapt",
     }
+    v2_lock = LAB / "v2" / "lock.json"
+    if args.mode == "v2" and v2_lock.is_file():
+        modes["v2"] = json.loads(v2_lock.read_text())["configs"]["v2"]
     name = modes[args.mode] if args.mode != "auto" else (selected if draft else modes["mtp"])
     if "df" in name and not draft:
         p.error("Prepare .lab/dflash.gguf first or choose --mode mtp")

@@ -2,6 +2,10 @@
 
 An experimental Apple Silicon inference engine for LoyalAI Underdog Poodle 4B. The native changes live in llama.cpp, ggml and Metal. The Python tools run the server, prepare the auxiliary model and analyze measurements. See [the measured results](RESULTS.md).
 
+## V2 experiment
+
+See [the V2 report](V2.md) for the direct comparison with stock DFlash and V1. Run the benchmarked V2 configuration explicitly with `.venv/bin/python poodle/run.py --mode v2 "Explain how a compass works."` The original modes remain available.
+
 ## Try a prompt
 
 From the repository root on the development Mac, run

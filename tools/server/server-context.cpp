@@ -153,6 +153,7 @@ struct server_slot; // forward declaration
 
 struct server_batch {
     common_batch view; // the rendered sub-batch [off, off + n_tokens), see render()
+    bool defer_features = false;
 
     struct token {
         int32_t id_slot;
@@ -5170,7 +5171,28 @@ private:
         // TODO: avoid restoring the draft context and re-evaluating the drafted tokens when not needed [TAG_SPEC_AVOID_DRAFT_REEVAL]
         //       for now, always re-evaluate for simplicity
         //       ref: https://github.com/ggml-org/llama.cpp/pull/22728#issuecomment-4400925384
-        if (spec) {
+        // For a complete single-sequence DFlash verify, sampled tokens tell
+        // us how much of the device feature buffer is still useful. The next
+        // target decode will overwrite that buffer, so consume it in post_decode.
+        static const bool late = getenv("POODLE_LATE") && atoi(getenv("POODLE_LATE")) == 1;
+        batch.defer_features = false;
+        if (late && spec && slots.size() == 1 && off == 0 && !batch.has_embd() &&
+                batch.view.size() == batch.size() && batch.size() <= (int) llama_n_ubatch(ctx_tgt)) {
+            auto & slot = slots.front();
+            const auto & types = params_base.speculative.types;
+            batch.defer_features = slot.state == SLOT_STATE_GENERATING && slot.can_speculate() &&
+                slot.ctx_dft && !slot.spec_is_replay && !slot.spec_draft.empty() &&
+                slot.spec_i_batch.size() == (size_t) batch.size() && slot.spec_i_batch.front() == 0 &&
+                slot.spec_draft.size() + 1 == slot.spec_i_batch.size() &&
+                ctx_tgt_seq_rm_type == COMMON_CONTEXT_SEQ_RM_TYPE_RS &&
+                slot.spec_draft.size() <= llama_n_rs_seq(ctx_tgt) &&
+                std::find(types.begin(), types.end(), COMMON_SPECULATIVE_TYPE_DRAFT_DFLASH) != types.end() &&
+                std::all_of(types.begin(), types.end(), [](auto t) {
+                    return t == COMMON_SPECULATIVE_TYPE_DRAFT_DFLASH || t == COMMON_SPECULATIVE_TYPE_NGRAM_SIMPLE ||
+                           t == COMMON_SPECULATIVE_TYPE_NONE;
+                });
+        }
+        if (spec && !batch.defer_features) {
             bool ok = true;
             queue_tasks.yield_to_queue([&]() {
                 ok = common_speculative_process(spec.get(), batch.view);
@@ -5354,7 +5376,12 @@ private:
                     llama_synchronize(slot.ctx_tgt);
                 }
                 const int64_t sampling_start = poodle_trace ? ggml_time_us() : 0;
-                common_sampler_ptr smpl_save(common_sampler_clone(slot.smpl.get()));
+                // the recurrent snapshots are only guaranteed for batches of up to n_rs_seq + 1 tokens, so a longer draft uses its checkpoint
+                const bool use_ckpt_tgt =
+                    ctx_tgt_seq_rm_type == COMMON_CONTEXT_SEQ_RM_TYPE_FULL ||
+                    (ctx_tgt_seq_rm_type == COMMON_CONTEXT_SEQ_RM_TYPE_RS && n_draft > llama_n_rs_seq(ctx_tgt));
+
+                common_sampler_ptr smpl_save(use_ckpt_tgt ? common_sampler_clone(slot.smpl.get()) : nullptr);
 
                 GGML_ASSERT(spec_i_batch.size() == n_draft + 1);
                 GGML_ASSERT(slot.spec_draft_q.empty() || (slot.spec_draft_q.size() == slot.spec_draft.size()));
@@ -5384,11 +5411,6 @@ private:
                             (long long) (ggml_time_us()-sampling_start), slot.spec_draft.size()+1-accepted.size());
                 }
                 const uint32_t n_rollback = slot.spec_draft.size() + 1 - accepted.size();
-
-                // the recurrent snapshots are only guaranteed for batches of up to n_rs_seq + 1 tokens, so a longer draft uses its checkpoint
-                const bool use_ckpt_tgt =
-                    ctx_tgt_seq_rm_type == COMMON_CONTEXT_SEQ_RM_TYPE_FULL ||
-                    (ctx_tgt_seq_rm_type == COMMON_CONTEXT_SEQ_RM_TYPE_RS && n_draft > llama_n_rs_seq(ctx_tgt));
 
                 // check for partial draft acceptance
                 if (n_rollback > 0) {
@@ -5422,6 +5444,24 @@ private:
 
                 if (trace > 0) {
                     SLT_INF(slot, "accepted %2zu/%2zu draft tokens\n", accepted.size() - 1, n_draft);
+                }
+
+                if (batch.defer_features) {
+                    // Row zero is the previous sampled token. The final bonus
+                    // or correction has no target features until the next pass.
+                    GGML_ASSERT(!use_ckpt_tgt && accepted.size() <= batch.view.tokens.size());
+                    batch.view.tokens.resize(accepted.size());
+                    bool ok = false;
+                    queue_tasks.yield_to_queue([&]() {
+                        ok = common_speculative_process(spec.get(), batch.view);
+                    });
+                    batch.defer_features = false;
+                    if (!ok) {
+                        throw std::runtime_error("failed to inject accepted DFlash prefix");
+                    }
+                    if (poodle_trace) {
+                        SLT_INF(slot, "poodle_inject used=%zu skipped=%u\n", accepted.size(), n_rollback);
+                    }
                 }
 
                 common_speculative_accept(spec.get(), slot.id, accepted.size() - 1);

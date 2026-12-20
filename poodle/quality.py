@@ -97,6 +97,13 @@ def interpret(node, env):
             return TEXT[node.func.attr](s, *args, **kw)
     if isinstance(node, ast.BinOp):
         a, b = val(node.left), val(node.right)
+        if (
+            isinstance(a, list)
+            and isinstance(b, list)
+            and isinstance(node.op, ast.Add)
+            and len(a) + len(b) <= 64
+        ):
+            return a + b
         if isinstance(a, str) or isinstance(b, str):
             if (
                 isinstance(node.op, ast.Add)
@@ -123,7 +130,21 @@ def code_examples(text, reference):
         keys = [a.arg for a in sig.args]
         if keys == ["xs"]:
             inputs = [([1, 2, 3, 3],), ([-6, 7, 0, 5, 2],), ([9],)]
-            if name in {"safe_first", "every_other", "first_three", "tail", "sort_desc", "unique_count"}:
+            if name in {
+                "safe_first",
+                "every_other",
+                "first_three",
+                "tail",
+                "sort_desc",
+                "unique_count",
+                "rotate",
+                "last_three",
+                "repeats",
+                "backwards_skip",
+                "middle",
+                "low_pair",
+                "ordered",
+            }:
                 inputs.append(([],))
         elif keys == ["names"]:
             inputs = [(["Ada", "Jean", "Wei"],), (["A"],), ([],)]

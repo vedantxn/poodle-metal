@@ -192,6 +192,17 @@ std::string common_params_sampling::print() const {
     return std::string(result);
 }
 
+static bool poodle_plain_greedy(const common_params_sampling & p, const llama_vocab * vocab) {
+    int32_t n_suppress = 0;
+    llama_vocab_get_suppress_tokens(vocab, &n_suppress);
+    static const common_params_sampling defaults;
+    return !n_suppress && !p.ignore_eos && p.logit_bias.empty() &&
+           p.n_probs == 0 && p.temp == 0 && p.dynatemp_range == 0 && p.mirostat == 0 &&
+           p.penalty_repeat == 1 && p.penalty_freq == 0 && p.penalty_present == 0 &&
+           p.xtc_probability == 0 && p.dry_multiplier == 0 && p.typ_p == 1 &&
+           p.top_n_sigma < 0 && p.samplers == defaults.samplers;
+}
+
 struct common_sampler * common_sampler_init(
         const struct llama_model * model,
         struct common_params_sampling & params) {
@@ -443,6 +454,13 @@ struct common_sampler * common_sampler_init(
         params.backend_sampling = false;
     }
 
+    static const bool top = getenv("POODLE_TOP") && atoi(getenv("POODLE_TOP")) == 1;
+    if (top && params.backend_sampling && !grmr && !rbudget && poodle_plain_greedy(params, vocab)) {
+        llama_sampler_free(chain);
+        chain = llama_sampler_chain_init(lparams);
+        llama_sampler_chain_add(chain, llama_sampler_init_greedy());
+    }
+
     auto * result = new common_sampler {
         /* .params  = */ params,
         /* .grmr    = */ grmr,
@@ -628,6 +646,17 @@ llama_token common_sampler_sample(struct common_sampler * gsmpl, struct llama_co
     auto & chain = gsmpl->chain;
     auto & cur_p = gsmpl->cur_p; // initialized by set_logits
 
+    static const bool top = getenv("POODLE_TOP") && atoi(getenv("POODLE_TOP")) == 1;
+    if (top && gsmpl->params.backend_sampling && !grmr && !rbudget &&
+            poodle_plain_greedy(gsmpl->params, llama_model_get_vocab(llama_get_model(ctx)))) {
+        const auto best = llama_get_sampled_token_ith(ctx, idx);
+        if (best != LLAMA_TOKEN_NULL) {
+            gsmpl->cur.assign(1, {best, 0.f, 1.f});
+            cur_p = {gsmpl->cur.data(), 1, 0, true};
+            return best;
+        }
+    }
+
     gsmpl->set_logits(ctx, idx);
 
     // Check if a backend sampler has already sampled a token in which case we
@@ -727,15 +756,7 @@ static bool poodle_can_argmax(const common_sampler * s, const llama_vocab * voca
     if (!enabled || s->grmr || s->rbudget) {
         return false;
     }
-    int32_t n_suppress = 0;
-    llama_vocab_get_suppress_tokens(vocab, &n_suppress);
-    const auto & p = s->params;
-    static const common_params_sampling defaults;
-    return !n_suppress && !p.backend_sampling && !p.ignore_eos && p.logit_bias.empty() &&
-           p.n_probs == 0 && p.temp == 0 && p.dynatemp_range == 0 && p.mirostat == 0 &&
-           p.penalty_repeat == 1 && p.penalty_freq == 0 && p.penalty_present == 0 &&
-           p.xtc_probability == 0 && p.dry_multiplier == 0 && p.typ_p == 1 &&
-           p.top_n_sigma < 0 && p.samplers == defaults.samplers;
+    return !s->params.backend_sampling && poodle_plain_greedy(s->params, vocab);
 }
 
 std::vector<llama_token> common_sampler_sample_and_accept_n(struct common_sampler * gsmpl, struct llama_context * ctx, const std::vector<int> & idxs, const llama_tokens & draft, bool grammar_first) {

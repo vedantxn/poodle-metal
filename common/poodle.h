@@ -4,6 +4,7 @@
 #include "../src/llama-ext.h"
 
 #include <algorithm>
+#include <array>
 #include <cstdlib>
 #include <vector>
 
@@ -14,6 +15,7 @@ struct poodle_draft {
     int width = 0;
     bool fixed = false;
     bool adapt = false;
+    bool cost_policy = false;
     bool trace = false;
     int poor = 0;
     int good = 0;
@@ -34,7 +36,8 @@ struct poodle_draft {
             ids.reserve(32768);
         }
         fixed = setting("POODLE_STATIC") == 1;
-        adapt = setting("POODLE_ADAPT") == 1;
+        cost_policy = setting("POODLE_POLICY") == 1;
+        adapt = cost_policy || setting("POODLE_ADAPT") == 1;
         trace = setting("POODLE_TRACE") == 1;
     }
 
@@ -117,6 +120,49 @@ struct poodle_policy {
     double draft_cost = 0;
     double verify_cost = 0;
 
+    // Conditional survival by depth. Positions after the first rejection
+    // are unobserved. Counting them as failures biases long proposals.
+    std::array<double, 15> seen = {};
+    std::array<double, 15> hits = {};
+    std::array<double, 3> costs = {};
+    double rollback = 0;
+
+    int choose(int maximum, bool lookup) const {
+        if (count < 2) {
+            return std::min(maximum, 7);
+        }
+        // Compare expected committed tokens per microsecond including the
+        // correction. Always probe again after one ordinary decoding step.
+        if (!lookup && hits[0] < 0.1 && us_per_token > 32000.) {
+            return 0;
+        }
+        double best = lookup ? 0. : 1./32000.;
+        int selected = 0;
+        double prefix = 1, expected = 1;
+        for (int i = 0; i < std::min(15, maximum); ++i) {
+            const double prior = lookup ? 0.96 : (i < 3 ? 0.79 : 0.70);
+            const double continuation = (hits[i] + 1.5*prior)/(seen[i] + 1.5);
+            prefix *= continuation;
+            expected += prefix;
+            if (i != 2 && i != 6 && i != 14) {
+                continue;
+            }
+            const int j = i == 2 ? 0 : (i == 6 ? 1 : 2);
+            // Observed wall times include rejection and replay of the
+            // preceding block. Use a cold estimate for untried shapes.
+            const double cold = (lookup ? 0. : draft_cost) + (j == 0 ? 48500 : j == 1 ? 55500 : 82400)
+                                + 1200*rollback;
+            const double us = costs[j] > 0 ? costs[j] : cold;
+            const double rate = expected/us;
+            if (rate > best) {
+                selected = i + 1;
+                best = rate;
+            }
+        }
+        return selected;
+    }
+
+
     bool skip() {
         if (cooldown <= 0) {
             return false;
@@ -138,7 +184,7 @@ struct poodle_policy {
         return std::min(max, 7);
     }
 
-    void update(int kept, int64_t now, bool lookup, bool adapt) {
+    void update(int kept, int64_t now, bool lookup, bool adapt, bool learn = false) {
         if (!offered) {
             return;
         }
@@ -151,7 +197,19 @@ struct poodle_policy {
         observe(draft_cost, drafted_us-begin_us);
         observe(verify_cost, now-drafted_us);
         ++count;
-        if (adapt) {
+        if (learn) {
+            for (int i = 0; i < 15; ++i) {
+                seen[i] = 0.8*seen[i] + (i < offered && i <= kept);
+                hits[i] = 0.8*hits[i] + (i < kept);
+            }
+            observe(rollback, 1 - rate);
+            const int j = offered <= 3 ? 0 : (offered <= 7 ? 1 : 2);
+            const double elapsed = now - begin_us;
+            costs[j] = costs[j] > 0 ? 0.7*costs[j] + 0.3*elapsed : elapsed;
+            if (lookup && kept < 2) {
+                cooldown = 2;
+            }
+        } else if (adapt) {
             // Compare the measured cost per committed token with normal decode.
             // Use hysteresis so one mismatch does not cause permanent fallback.
             const double baseline = 32000.0;

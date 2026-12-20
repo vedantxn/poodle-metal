@@ -1,0 +1,29 @@
+{
+  "1x8": {
+    "blocks": 40,
+    "corrected_or_bonus_included": 225,
+    "verify_us": 69118.0,
+    "commit_us": 73044.5,
+    "alternate_selected": 0,
+    "replay_matched": 40,
+    "next_matched": 40
+  },
+  "2x4": {
+    "blocks": 40,
+    "corrected_or_bonus_included": 147,
+    "verify_us": 106014.5,
+    "commit_us": 109503.0,
+    "alternate_selected": 3,
+    "replay_matched": 40,
+    "next_matched": 40
+  },
+  "2x8": {
+    "blocks": 40,
+    "corrected_or_bonus_included": 228,
+    "verify_us": 154166.0,
+    "commit_us": 159007.0,
+    "alternate_selected": 3,
+    "replay_matched": 40,
+    "next_matched": 40
+  }
+}

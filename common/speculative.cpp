@@ -1410,6 +1410,11 @@ public:
 
                 const llama_token id = cur_p->data[0].id;
 
+                static const bool tree = poodle_draft::setting("POODLE_TREE") == 1;
+                if (tree && cur_p->size >= 2) {
+                    SPC_INF("poodle_tree pos=%d i=%d a=%d b=%d gap=%.6f\n", (int) dp.pos0, i,
+                            id, cur_p->data[1].id, cur_p->data[0].logit - cur_p->data[1].logit);
+                }
                 if (cur_p->data[0].p < params.p_min) {
                     break;
                 }
@@ -3679,7 +3684,15 @@ void common_speculative_draft(common_speculative * spec) {
             if (impl->policy.skip()) {
                 continue;
             }
-            const int limit = impl->policy.limit(impl->n_max, mtp);
+            int limit = impl->policy.limit(impl->n_max, mtp);
+            if (impl->poodle.cost_policy && !mtp) {
+                limit = impl->policy.choose(impl->n_max, lookup);
+                if (!limit) {
+                    // One ordinary step, then retry a short draft.
+                    impl->policy.count = 0;
+                    continue;
+                }
+            }
             dparams[0].n_max = saved_max > 0 ? std::min(saved_max, limit) : limit;
         }
         if (track) {
@@ -3690,7 +3703,15 @@ void common_speculative_draft(common_speculative * spec) {
             impl->draft(dparams);
             impl->n_call_draft++;
         }
-        if (adapt && lookup && spec->impls.size() > 1 && dparams[0].result->size() < 7) {
+        // In the fixed-window mode a lookup can replace an entire block,
+        // but a partial match must not change the shape used for verification.
+        static const bool fixed_window = poodle_draft::setting("POODLE_POLICY") == 2;
+        const bool full_only = fixed_window && lookup && dparams.size() == 1 && dparams[0].drafting &&
+            !dparams[0].result_q && spec->impls.size() == 2 &&
+            spec->impls.back()->type == COMMON_SPECULATIVE_TYPE_DRAFT_DFLASH &&
+            spec->impls.back()->n_max == 7 && impl->n_max == 7;
+        if ((adapt || full_only) && lookup && spec->impls.size() > 1 &&
+                dparams[0].result->size() < (impl->poodle.cost_policy ? 3u : 7u)) {
             // Short suffixes with no long continuation are better left to the neural draft.
             dparams[0].result->clear();
         }
@@ -3783,7 +3804,8 @@ void common_speculative_accept(common_speculative * spec, llama_seq_id seq_id, u
                         (long long) (state.drafted_us-state.begin_us), (long long) (now-state.drafted_us));
             }
             impl->poodle.feedback(n_accepted, state.offered);
-            state.update(n_accepted, now, impl->type == COMMON_SPECULATIVE_TYPE_NGRAM_SIMPLE, impl->poodle.adapt);
+            state.update(n_accepted, now, impl->type == COMMON_SPECULATIVE_TYPE_NGRAM_SIMPLE,
+                         impl->poodle.adapt, impl->poodle.cost_policy);
         }
         common_time_meas tm(impl->t_accept_us, !impl->gen_perf);
 

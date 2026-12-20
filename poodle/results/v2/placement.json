@@ -1,0 +1,107 @@
+{
+  "plain": {
+    "requests": 2,
+    "scheduled_graphs": 6,
+    "splits": {
+      "CPU": 6,
+      "MTL0": 6
+    },
+    "compute_nodes": {
+      "CPU": {
+        "GET_ROWS": 6
+      },
+      "MTL0": {
+        "RMS_NORM": 918,
+        "MUL": 966,
+        "FILL": 288,
+        "GET_ROWS": 300,
+        "CPY": 864,
+        "MUL_MAT": 1494,
+        "CONCAT": 144,
+        "SSM_CONV": 144,
+        "SILU": 288,
+        "SCALE": 288,
+        "ADD": 528,
+        "SOFTPLUS": 144,
+        "SIGMOID": 192,
+        "GATED_DELT": 144,
+        "SWIGLU": 192,
+        "ROPE": 96,
+        "SET_ROWS": 96,
+        "FLASH_ATTN": 48
+      }
+    }
+  },
+  "stock": {
+    "requests": 2,
+    "scheduled_graphs": 32,
+    "splits": {
+      "CPU": 19,
+      "MTL0": 32
+    },
+    "compute_nodes": {
+      "CPU": {
+        "GET_ROWS": 19
+      },
+      "MTL0": {
+        "RMS_NORM": 1846,
+        "MUL": 1926,
+        "FILL": 1200,
+        "GET_ROWS": 1545,
+        "CPY": 3120,
+        "MUL_MAT": 3046,
+        "CONCAT": 240,
+        "CONT": 240,
+        "SSM_CONV": 240,
+        "SILU": 480,
+        "SCALE": 480,
+        "ADD": 988,
+        "SOFTPLUS": 240,
+        "SIGMOID": 320,
+        "GATED_DELT": 240,
+        "SWIGLU": 374,
+        "ROPE": 346,
+        "SET_ROWS": 504,
+        "FLASH_ATTN": 134,
+        "PAD": 9,
+        "TOP_K": 72
+      }
+    }
+  },
+  "v2": {
+    "requests": 2,
+    "scheduled_graphs": 33,
+    "splits": {
+      "CPU": 20,
+      "MTL0": 33
+    },
+    "compute_nodes": {
+      "CPU": {
+        "GET_ROWS": 20
+      },
+      "MTL0": {
+        "RMS_NORM": 2255,
+        "MUL": 2359,
+        "FILL": 1560,
+        "GET_ROWS": 1918,
+        "CPY": 4056,
+        "MUL_MAT": 3700,
+        "CONCAT": 312,
+        "CONT": 312,
+        "SSM_CONV": 312,
+        "SILU": 624,
+        "SCALE": 624,
+        "ADD": 1228,
+        "SOFTPLUS": 312,
+        "SIGMOID": 416,
+        "GATED_DELT": 312,
+        "SWIGLU": 458,
+        "ROPE": 370,
+        "SET_ROWS": 552,
+        "FLASH_ATTN": 146,
+        "ARGMAX": 18,
+        "CUSTOM": 7
+      }
+    }
+  }
+}

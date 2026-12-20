@@ -649,9 +649,38 @@ template [[host_name("kernel_mul_mv_mma_q5_K_f32_nt1_rt2")]] kernel mul_mv_mma_t
 template [[host_name("kernel_mul_mv_mma_q5_K_f32_nt2_rt2")]] kernel mul_mv_mma_t kernel_mul_mv_mma_q5_K_f32<2, 2>;
 template [[host_name("kernel_mul_mv_mma_q5_K_f32_nt4_rt2")]] kernel mul_mv_mma_t kernel_mul_mv_mma_q5_K_f32<4, 2>;
 
+// Direct vector unpack into a lane's two 8-element MMA fragments. Keep
+// stock half scaling selectable, since switching precision can affect greedy ties.
+template<bool wide>
+inline void poodle_unpack4(device const block_q4_K * b, short i, thread float4x4 & w) {
+    device const uchar4 * q = (device const uchar4 *)(b->qs + 32*(i/4) + 16*(i&1));
+    const bool hi = (i&2) != 0;
+    const uchar2 sc = get_scale_min_k4_just2(2*(i/4), (i/2)&1, b->scales);
+    const float scale = hi ? (wide ? float(b->d)/16.f : float(b->d/16.h)) : float(b->d);
+    const float d = scale * sc.x;
+    const float m = float(b->dmin) * sc.y;
+    const uchar4 mask = uchar4(hi ? 240 : 15);
+    FOR_UNROLL (short j = 0; j < 4; ++j) {
+        w[j] = float4(q[j] & mask)*d - m;
+    }
+}
+
+inline void poodle_unpack6(device const block_q6_K * b, short i, thread float4x4 & w) {
+    // A Q6_K block is 210 bytes. Adjacent blocks only guarantee 2-byte alignment.
+    device const uchar2 * l = (device const uchar2 *)(b->ql + 64*(i/8) + 32*((i/2)&1) + 16*(i&1));
+    device const uchar2 * h = (device const uchar2 *)(b->qh + 32*(i/8) + 16*(i&1));
+    const short g = (i/2)&3;
+    const float d = float(b->d)*float(b->scales[i]);
+    FOR_UNROLL (short j = 0; j < 4; ++j) {
+        const uchar4 lo = (uchar4(l[2*j], l[2*j+1]) >> uchar4(g >= 2 ? 4 : 0)) & uchar4(15);
+        const uchar4 hi = (uchar4(h[2*j], h[2*j+1]) >> uchar4(2*g)) & uchar4(3);
+        w[j] = (float4(lo | (hi << uchar4(4))) - 32.f)*d;
+    }
+}
+
 // few-row mat-mat for any type with a 16-weight dequantizer: a lane dequantizes 16 consecutive weights of a 64-weight chunk once for all src1 rows.
 // MMA step s at MMA-k index j reads chunk weight 16*(j/2) + 8*(j%2) + s.
-template<short NT, short RT, typename block_q, short nl, void (*dequantize_func)(device const block_q *, short, thread float4x4 &), bool Indexed = false>
+template<short NT, short RT, typename block_q, short nl, void (*dequantize_func)(device const block_q *, short, thread float4x4 &), bool Indexed = false, bool Tiled = false>
 kernel void kernel_mul_mv_mma_gen(
         constant ggml_metal_kargs_mul_mv_ext & args,
         device const char * src0,
@@ -668,7 +697,11 @@ kernel void kernel_mul_mv_mma_gen(
 
     device const block_q * x[NT];
     FOR_UNROLL (short t = 0; t < NT; ++t) {
-        if (Indexed) {
+        if (Tiled) {
+            // Microbenchmark-only lossless 8-row interleave.
+            const int r = min(tile.i01 + 8*t, args.ne01 - 8);
+            x[t] = (device const block_q *)(src0 + r*args.nb01) + tile.fm;
+        } else if (Indexed) {
             // The compact row is the output coordinate. Only the weight load
             // uses the original token id. Indexed projections never fuse ADD.
             const int r = min(tile.i01 + 8*t + tile.fm, args.ne0 - 1);
@@ -715,7 +748,7 @@ kernel void kernel_mul_mv_mma_gen(
 
         FOR_UNROLL (short t = 0; t < NT; ++t) {
             float4x4 w;
-            dequantize_func(x[t] + ci/nl, ci%nl, w);
+            dequantize_func(x[t] + (ci/nl)*(Tiled ? 8 : 1), ci%nl, w);
 
             FOR_UNROLL (short s = 0; s < 8; ++s) {
                 simdgroup_float8x8 ma;
@@ -747,6 +780,21 @@ template [[host_name("kernel_mul_mv_mma_" tname "_f32_nt4_rt1")]] kernel mul_mv_
 template [[host_name("kernel_mul_mv_mma_" tname "_f32_nt1_rt2")]] kernel mul_mv_mma_t kernel_mul_mv_mma_gen<1, 2, bq, nl, deq>; \
 template [[host_name("kernel_mul_mv_mma_" tname "_f32_nt2_rt2")]] kernel mul_mv_mma_t kernel_mul_mv_mma_gen<2, 2, bq, nl, deq>; \
 template [[host_name("kernel_mul_mv_mma_" tname "_f32_nt4_rt2")]] kernel mul_mv_mma_t kernel_mul_mv_mma_gen<4, 2, bq, nl, deq>;
+
+#define POODLE_TILE(tname, bq, nl, deq) \
+template [[host_name("kernel_mul_mv_mma_" tname "_f32_nt1_rt1")]] kernel mul_mv_mma_t kernel_mul_mv_mma_gen<1, 1, bq, nl, deq, false, true>; \
+template [[host_name("kernel_mul_mv_mma_" tname "_f32_nt2_rt1")]] kernel mul_mv_mma_t kernel_mul_mv_mma_gen<2, 1, bq, nl, deq, false, true>; \
+template [[host_name("kernel_mul_mv_mma_" tname "_f32_nt4_rt1")]] kernel mul_mv_mma_t kernel_mul_mv_mma_gen<4, 1, bq, nl, deq, false, true>; \
+template [[host_name("kernel_mul_mv_mma_" tname "_f32_nt1_rt2")]] kernel mul_mv_mma_t kernel_mul_mv_mma_gen<1, 2, bq, nl, deq, false, true>; \
+template [[host_name("kernel_mul_mv_mma_" tname "_f32_nt2_rt2")]] kernel mul_mv_mma_t kernel_mul_mv_mma_gen<2, 2, bq, nl, deq, false, true>; \
+template [[host_name("kernel_mul_mv_mma_" tname "_f32_nt4_rt2")]] kernel mul_mv_mma_t kernel_mul_mv_mma_gen<4, 2, bq, nl, deq, false, true>;
+
+MUL_MV_MMA_GEN("pd4", block_q4_K, QK_NL, poodle_unpack4<false>)
+MUL_MV_MMA_GEN("pd4f", block_q4_K, QK_NL, poodle_unpack4<true>)
+MUL_MV_MMA_GEN("pd6", block_q6_K, QK_NL, poodle_unpack6)
+POODLE_TILE("pd4t", block_q4_K, QK_NL, poodle_unpack4<false>)
+POODLE_TILE("pd6t", block_q6_K, QK_NL, poodle_unpack6)
+#undef POODLE_TILE
 
 // q8_0 with 9..16 src1 rows: the per-block scaling above is slower than dequantizing to f32
 template [[host_name("kernel_mul_mv_mma_q8_0_f32_nt1_rt2")]] kernel mul_mv_mma_t kernel_mul_mv_mma_gen<1, 2, block_q8_0, 2, dequantize_q8_0>;

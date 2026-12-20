@@ -4905,6 +4905,24 @@ void llm_graph_context::build_sampling() const {
     res->t_sampled_logits.resize(n_rows, nullptr);
     res->t_candidates.resize(n_rows, nullptr);
 
+    // Reduce all verified positions together. A target pass always scores
+    // the entire vocabulary. Only the winning IDs need to leave the device.
+    static const bool top = getenv("POODLE_TOP") && atoi(getenv("POODLE_TOP")) == 1;
+    if (top && n_rows && samplers.size() == 1 && sampling_rows.size() == 1 &&
+        samplers.begin()->first == sampling_rows.begin()->first &&
+        llama_sampler_only_greedy(samplers.begin()->second) && !ggml_is_poodle_project(res->t_logits)) {
+        auto * best = ggml_argmax(ctx0, res->t_logits);
+        ggml_set_name(best, "poodle_target_top1");
+        ggml_build_forward_expand(gf, best);
+        res->t_sampling_all.push_back(best);
+        for (uint32_t i = 0; i < n_rows; ++i) {
+            auto * token = ggml_view_1d(ctx0, best, 1, i*best->nb[0]);
+            ggml_build_forward_expand(gf, token);
+            res->t_sampled[i] = token;
+        }
+        return;
+    }
+
     if (ggml_is_poodle_project(res->t_logits)) {
         // One batched reduction on the GPU, followed by compact -> vocabulary ID remapping.
         auto * ids = res->t_logits->src[2];

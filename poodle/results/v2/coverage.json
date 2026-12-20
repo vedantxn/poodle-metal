@@ -1,0 +1,16 @@
+{
+  "4": {
+    "blocks": 255,
+    "linear": 796,
+    "two": 815,
+    "oracle": 841,
+    "wins": 12
+  },
+  "8": {
+    "blocks": 255,
+    "linear": 1256,
+    "two": 1278,
+    "oracle": 1327,
+    "wins": 14
+  }
+}

@@ -931,6 +931,11 @@ static ggml_metal_mma_tiling ggml_metal_op_mul_mat_mma_tiling(const ggml_tensor 
     const int64_t nt_rows   = ne01/(GGML_METAL_MIN_THREADGROUPS*GGML_METAL_MMA_TILE);
     res.nt = ggml_metal_halve_to_limit(GGML_METAL_MMA_NT_MAX, std::min(nt_smem, nt_rows));
 
+    static const int nt = getenv("POODLE_NT") ? atoi(getenv("POODLE_NT")) : 0;
+    if (tune && (nt == 1 || nt == 2 || nt == 4) && nt <= nt_smem) {
+        res.nt = nt;
+    }
+
     return res;
 }
 
@@ -963,6 +968,19 @@ ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_mul_mv_mma(ggml_
     const int ne00 = ggml_metal_mul_mv_mma_kind(tsrc0, rt) != GGML_METAL_MMA_KIND_GEN ? op->src[0]->ne[0] : 0;
 
     const char * name0 = ggml_is_poodle_project(op) ? "poodle" : ggml_type_name(tsrc0);
+    static const int mode = getenv("POODLE_MMA") ? atoi(getenv("POODLE_MMA")) : 0;
+    const auto * w = op->src[0];
+    if (mode && !ggml_is_poodle_project(op) && ggml_is_matrix(w) && ggml_is_matrix(op->src[1]) &&
+        ggml_is_contiguous(w) && (w->ne[0] == 2560 || w->ne[0] == 9216 || w->ne[0] == 4096)) {
+        // Only the explicit benchmark producer interleaves blocks at load time.
+        const bool tile = mode == 3 && w->ne[1]%8 == 0 && strcmp(w->name, "poodle_interleave8") == 0;
+        if (tsrc0 == GGML_TYPE_Q4_K && ((uintptr_t) w->data % 4) == 0 && mode != 6) {
+            name0 = tile ? "pd4t" : (mode == 2 ? "pd4f" : "pd4");
+        }
+        if (tsrc0 == GGML_TYPE_Q6_K && mode != 4) {
+            name0 = tile ? "pd6t" : "pd6";
+        }
+    }
     snprintf(base, 256, "kernel_mul_mv_mma_%s_%s_nt%d_rt%d", name0, ggml_type_name(tsrc1), nt, rt);
     snprintf(name, 256, "%s_nsg=%d_ne12=%d_r2=%d_r3=%d_ne00=%d_add=%d", base, nsg, ne12, r2, r3, ne00, add);
 
