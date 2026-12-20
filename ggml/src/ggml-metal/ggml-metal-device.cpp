@@ -974,10 +974,17 @@ ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_mul_mv_mma(ggml_
         ggml_is_contiguous(w) && (w->ne[0] == 2560 || w->ne[0] == 9216 || w->ne[0] == 4096)) {
         // Only the explicit benchmark producer interleaves blocks at load time.
         const bool tile = mode == 3 && w->ne[1]%8 == 0 && strcmp(w->name, "poodle_interleave8") == 0;
-        if (tsrc0 == GGML_TYPE_Q4_K && ((uintptr_t) w->data % 4) == 0 && mode != 6) {
+        if (mode == 11) {
+            // Every 144-byte Q4_K block stays aligned to a uint4. Q6_K
+            // blocks have a two-byte stride alignment, checked by use_mma.
+            if (tsrc0 == GGML_TYPE_Q4_K && (uintptr_t) w->data % 16 == 0) {
+                name0 = "pd4quad";
+            } else if (tsrc0 == GGML_TYPE_Q6_K) {
+                name0 = "pd6packed";
+            }
+        } else if (tsrc0 == GGML_TYPE_Q4_K && ((uintptr_t) w->data % 4) == 0 && mode != 6) {
             name0 = tile ? "pd4t" : (mode == 2 ? "pd4f" : "pd4");
-        }
-        if (tsrc0 == GGML_TYPE_Q6_K && mode != 4) {
+        } else if (tsrc0 == GGML_TYPE_Q6_K && mode != 4) {
             name0 = tile ? "pd6t" : "pd6";
         }
     }

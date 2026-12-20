@@ -4,6 +4,7 @@
 
 #include "build-info.h"
 #include "common.h"
+#include "poodle-edit.h"
 
 #include "../src/llama-ext.h"
 
@@ -2210,6 +2211,11 @@ struct llama_context_params common_context_params_to_llama(const common_params &
     cparams.n_ctx             = params.n_ctx;
     cparams.n_seq_max         = params.n_parallel;
     cparams.n_rs_seq          = params.speculative.need_n_rs_seq();
+    // Keep the DFlash block within its trained limit. A larger literal
+    // proposal can roll back cheaply if it has its own recurrent window.
+    if (params.n_parallel == 1 && poodle_edit::enabled(params.speculative)) {
+        cparams.n_rs_seq = params.speculative.ngram_simple.size_m;
+    }
     cparams.n_outputs_max     = std::max(params.n_outputs_max, 0);
     cparams.n_outputs_max_per_seq = std::max(params.n_outputs_max_per_seq, 0);
     cparams.n_batch           = params.n_batch;

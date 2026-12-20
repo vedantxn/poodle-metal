@@ -11,6 +11,7 @@
 #include "ngram-mod.h"
 #include "sampling.h"
 #include "poodle.h"
+#include "poodle-edit.h"
 
 #include <algorithm>
 #include <cassert>
@@ -2544,6 +2545,8 @@ struct common_speculative_impl_ngram_simple : public common_speculative_impl {
 
     // shared across all sequences
     common_ngram_simple_config config;
+    llama_context * edit_ctx;
+    poodle_edit edit;
 
     common_speculative_impl_ngram_simple(
             const common_params_speculative & params, uint32_t n_seq,
@@ -2551,14 +2554,17 @@ struct common_speculative_impl_ngram_simple : public common_speculative_impl {
         : common_speculative_impl(COMMON_SPECULATIVE_TYPE_NGRAM_SIMPLE, n_seq, params.ngram_simple.size_m)
         , params(params.ngram_simple)
         , config(config)
+        , edit_ctx(n_seq == 1 && poodle_edit::enabled(params) ? params.draft.ctx_tgt : nullptr)
     {
         SPC_TRC("%s", "adding speculative implementation 'ngram-simple'\n");
         SPC_TRC("- size_n=%d, size_m=%d, min_hits=%d\n",
                 this->params.size_n, this->params.size_m, this->params.min_hits);
     }
 
-    void begin(llama_seq_id /*seq_id*/, const llama_tokens & /*prompt*/) override {
-        // noop
+    void begin(llama_seq_id /*seq_id*/, const llama_tokens & prompt) override {
+        if (edit_ctx) {
+            edit.begin(edit_ctx, prompt);
+        }
     }
 
     bool process(const common_batch & /*batch*/) override {
@@ -2575,7 +2581,18 @@ struct common_speculative_impl_ngram_simple : public common_speculative_impl {
                 continue;
             }
 
-            *dp.result = common_ngram_simple_draft(config, *dp.prompt, dp.id_last);
+            if (edit_ctx && edit.draft(dp, n_max)) {
+                continue;
+            }
+            auto lookup = config;
+            const bool fixed = edit_ctx && !dp.result_q && dp.temp <= 0;
+            if (fixed) {
+                lookup.size_mgram = 7;
+            }
+            *dp.result = common_ngram_simple_draft(lookup, *dp.prompt, dp.id_last);
+            if (fixed && dp.result->size() < 7) {
+                dp.result->clear();
+            }
         }
     }
 

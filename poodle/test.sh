@@ -5,6 +5,8 @@ export PATH="$PWD/.venv/bin:$PATH"
 python poodle/test.py
 c++ -std=c++17 -Icommon -Iinclude -Isrc -Iggml/include -Ivendor poodle/test_policy.cpp -o build-metal/bin/test-poodle-policy
 build-metal/bin/test-poodle-policy
+c++ -std=c++17 -Icommon -Iinclude -Isrc -Iggml/include -Ivendor poodle/test_edit.cpp -o build-metal/bin/test-poodle-edit
+build-metal/bin/test-poodle-edit
 cd build-metal
 c++ -std=c++17 -O2 -I../ggml/include ../poodle/test_projection.cpp \
     ggml/src/libggml.a ggml/src/libggml-cpu.a ggml/src/ggml-blas/libggml-blas.a \

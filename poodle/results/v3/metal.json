@@ -1,0 +1,407 @@
+[
+  {
+    "v2": {
+      "tensor": "blk.0.ffn_up.weight",
+      "type": "q4_K",
+      "positions": "1",
+      "rows": "9216",
+      "indexed": "0",
+      "median_ms": "0.211",
+      "weight_GBs": "62.871",
+      "rel_l2": "2.6910869e-07",
+      "max_abs": "3.2994646e-07",
+      "sha256": "3b0d7f937114c91244876866ae39f34cc006d279dd205bb6299a4859675c220d"
+    },
+    "v3": {
+      "tensor": "blk.0.ffn_up.weight",
+      "type": "q4_K",
+      "positions": "1",
+      "rows": "9216",
+      "indexed": "0",
+      "median_ms": "0.186",
+      "weight_GBs": "71.254",
+      "rel_l2": "2.6910869e-07",
+      "max_abs": "3.2994646e-07",
+      "sha256": "3b0d7f937114c91244876866ae39f34cc006d279dd205bb6299a4859675c220d"
+    },
+    "identical": true
+  },
+  {
+    "v2": {
+      "tensor": "blk.0.ffn_up.weight",
+      "type": "q4_K",
+      "positions": "2",
+      "rows": "9216",
+      "indexed": "0",
+      "median_ms": "0.367",
+      "weight_GBs": "36.153",
+      "rel_l2": "2.3851674e-07",
+      "max_abs": "3.2994646e-07",
+      "sha256": "a59d4af745cf33f4e6a5f839b6af60fd177b2d0c7a8036192bd814fccb4c6159"
+    },
+    "v3": {
+      "tensor": "blk.0.ffn_up.weight",
+      "type": "q4_K",
+      "positions": "2",
+      "rows": "9216",
+      "indexed": "0",
+      "median_ms": "0.303",
+      "weight_GBs": "43.763",
+      "rel_l2": "2.3851674e-07",
+      "max_abs": "3.2994646e-07",
+      "sha256": "a59d4af745cf33f4e6a5f839b6af60fd177b2d0c7a8036192bd814fccb4c6159"
+    },
+    "identical": true
+  },
+  {
+    "v2": {
+      "tensor": "blk.0.ffn_up.weight",
+      "type": "q4_K",
+      "positions": "4",
+      "rows": "9216",
+      "indexed": "0",
+      "median_ms": "0.307",
+      "weight_GBs": "43.216",
+      "rel_l2": "0.0087516109",
+      "max_abs": "0.01514712",
+      "sha256": "06a47562143abd1137121768694cea32fad63198853af9c6cf1e70683777016c"
+    },
+    "v3": {
+      "tensor": "blk.0.ffn_up.weight",
+      "type": "q4_K",
+      "positions": "4",
+      "rows": "9216",
+      "indexed": "0",
+      "median_ms": "0.222",
+      "weight_GBs": "59.914",
+      "rel_l2": "0.0087516109",
+      "max_abs": "0.01514712",
+      "sha256": "06a47562143abd1137121768694cea32fad63198853af9c6cf1e70683777016c"
+    },
+    "identical": true
+  },
+  {
+    "v2": {
+      "tensor": "blk.0.ffn_up.weight",
+      "type": "q4_K",
+      "positions": "8",
+      "rows": "9216",
+      "indexed": "0",
+      "median_ms": "0.237",
+      "weight_GBs": "55.937",
+      "rel_l2": "0.0089164898",
+      "max_abs": "0.01514712",
+      "sha256": "5d8c6225fc40cf283321e213c85031ba2d6a604dea44831d6d75b4e046a43239"
+    },
+    "v3": {
+      "tensor": "blk.0.ffn_up.weight",
+      "type": "q4_K",
+      "positions": "8",
+      "rows": "9216",
+      "indexed": "0",
+      "median_ms": "0.222",
+      "weight_GBs": "59.869",
+      "rel_l2": "0.0089164898",
+      "max_abs": "0.01514712",
+      "sha256": "5d8c6225fc40cf283321e213c85031ba2d6a604dea44831d6d75b4e046a43239"
+    },
+    "identical": true
+  },
+  {
+    "v2": {
+      "tensor": "blk.0.ffn_up.weight",
+      "type": "q4_K",
+      "positions": "16",
+      "rows": "9216",
+      "indexed": "0",
+      "median_ms": "0.374",
+      "weight_GBs": "35.476",
+      "rel_l2": "0.0094668737",
+      "max_abs": "0.017016007",
+      "sha256": "ae6bc0c65b9db338e811e178b51509439fb8ae886bf8854f98f703a4f2e73aa0"
+    },
+    "v3": {
+      "tensor": "blk.0.ffn_up.weight",
+      "type": "q4_K",
+      "positions": "16",
+      "rows": "9216",
+      "indexed": "0",
+      "median_ms": "0.370",
+      "weight_GBs": "35.860",
+      "rel_l2": "0.0094668737",
+      "max_abs": "0.017016007",
+      "sha256": "ae6bc0c65b9db338e811e178b51509439fb8ae886bf8854f98f703a4f2e73aa0"
+    },
+    "identical": true
+  },
+  {
+    "v2": {
+      "tensor": "blk.0.ffn_down.weight",
+      "type": "q6_K",
+      "positions": "1",
+      "rows": "2560",
+      "indexed": "0",
+      "median_ms": "0.205",
+      "weight_GBs": "94.255",
+      "rel_l2": "1.0762841e-07",
+      "max_abs": "3.1374796e-07",
+      "sha256": "b25864f93913a5eaa5a56a8e2b309d1265142dde95d32cbd4060724624d4dde6"
+    },
+    "v3": {
+      "tensor": "blk.0.ffn_down.weight",
+      "type": "q6_K",
+      "positions": "1",
+      "rows": "2560",
+      "indexed": "0",
+      "median_ms": "0.204",
+      "weight_GBs": "95.026",
+      "rel_l2": "1.0762841e-07",
+      "max_abs": "3.1374796e-07",
+      "sha256": "b25864f93913a5eaa5a56a8e2b309d1265142dde95d32cbd4060724624d4dde6"
+    },
+    "identical": true
+  },
+  {
+    "v2": {
+      "tensor": "blk.0.ffn_down.weight",
+      "type": "q6_K",
+      "positions": "2",
+      "rows": "2560",
+      "indexed": "0",
+      "median_ms": "0.258",
+      "weight_GBs": "74.966",
+      "rel_l2": "8.5902809e-07",
+      "max_abs": "3.9059484e-06",
+      "sha256": "8dc18416ddacafe9d3c15d4fbdee46def6de9b8dcd251fae5299339697e1225e"
+    },
+    "v3": {
+      "tensor": "blk.0.ffn_down.weight",
+      "type": "q6_K",
+      "positions": "2",
+      "rows": "2560",
+      "indexed": "0",
+      "median_ms": "0.247",
+      "weight_GBs": "78.381",
+      "rel_l2": "8.5902809e-07",
+      "max_abs": "3.9059484e-06",
+      "sha256": "8dc18416ddacafe9d3c15d4fbdee46def6de9b8dcd251fae5299339697e1225e"
+    },
+    "identical": true
+  },
+  {
+    "v2": {
+      "tensor": "blk.0.ffn_down.weight",
+      "type": "q6_K",
+      "positions": "4",
+      "rows": "2560",
+      "indexed": "0",
+      "median_ms": "0.261",
+      "weight_GBs": "74.034",
+      "rel_l2": "8.5292167e-07",
+      "max_abs": "3.9059484e-06",
+      "sha256": "12181098658170d52cbb63befff0b29226a728009ff04d997142bc26e0bffd7d"
+    },
+    "v3": {
+      "tensor": "blk.0.ffn_down.weight",
+      "type": "q6_K",
+      "positions": "4",
+      "rows": "2560",
+      "indexed": "0",
+      "median_ms": "0.250",
+      "weight_GBs": "77.466",
+      "rel_l2": "8.5292167e-07",
+      "max_abs": "3.9059484e-06",
+      "sha256": "12181098658170d52cbb63befff0b29226a728009ff04d997142bc26e0bffd7d"
+    },
+    "identical": true
+  },
+  {
+    "v2": {
+      "tensor": "blk.0.ffn_down.weight",
+      "type": "q6_K",
+      "positions": "8",
+      "rows": "2560",
+      "indexed": "0",
+      "median_ms": "0.265",
+      "weight_GBs": "73.009",
+      "rel_l2": "8.3911419e-07",
+      "max_abs": "3.9059484e-06",
+      "sha256": "87acdc6fec7294810c5a073c956c36eeed647b7fb54aeb032bbd2b3cce8247f8"
+    },
+    "v3": {
+      "tensor": "blk.0.ffn_down.weight",
+      "type": "q6_K",
+      "positions": "8",
+      "rows": "2560",
+      "indexed": "0",
+      "median_ms": "0.251",
+      "weight_GBs": "77.183",
+      "rel_l2": "8.3911419e-07",
+      "max_abs": "3.9059484e-06",
+      "sha256": "87acdc6fec7294810c5a073c956c36eeed647b7fb54aeb032bbd2b3cce8247f8"
+    },
+    "identical": true
+  },
+  {
+    "v2": {
+      "tensor": "blk.0.ffn_down.weight",
+      "type": "q6_K",
+      "positions": "16",
+      "rows": "2560",
+      "indexed": "0",
+      "median_ms": "0.455",
+      "weight_GBs": "42.520",
+      "rel_l2": "8.4443291e-07",
+      "max_abs": "4.2303693e-06",
+      "sha256": "a8fbae53e1f2b01a08decb53b4643d644b2b9ba79ed9184c19d7280b045356d1"
+    },
+    "v3": {
+      "tensor": "blk.0.ffn_down.weight",
+      "type": "q6_K",
+      "positions": "16",
+      "rows": "2560",
+      "indexed": "0",
+      "median_ms": "0.462",
+      "weight_GBs": "41.936",
+      "rel_l2": "8.4443291e-07",
+      "max_abs": "4.2303693e-06",
+      "sha256": "a8fbae53e1f2b01a08decb53b4643d644b2b9ba79ed9184c19d7280b045356d1"
+    },
+    "identical": true
+  },
+  {
+    "v2": {
+      "tensor": "token_embd.weight",
+      "type": "q6_K",
+      "positions": "1",
+      "rows": "248320",
+      "indexed": "0",
+      "median_ms": "5.292",
+      "weight_GBs": "98.540",
+      "rel_l2": "1.0070255e-07",
+      "max_abs": "2.2390261e-07",
+      "sha256": "7bf6379f4a51d4ffa96097d0280921fbac655dbfe4ac4876761cd63ebae39ae6"
+    },
+    "v3": {
+      "tensor": "token_embd.weight",
+      "type": "q6_K",
+      "positions": "1",
+      "rows": "248320",
+      "indexed": "0",
+      "median_ms": "5.210",
+      "weight_GBs": "100.091",
+      "rel_l2": "1.0070255e-07",
+      "max_abs": "2.2390261e-07",
+      "sha256": "7bf6379f4a51d4ffa96097d0280921fbac655dbfe4ac4876761cd63ebae39ae6"
+    },
+    "identical": true
+  },
+  {
+    "v2": {
+      "tensor": "token_embd.weight",
+      "type": "q6_K",
+      "positions": "2",
+      "rows": "248320",
+      "indexed": "0",
+      "median_ms": "6.321",
+      "weight_GBs": "82.498",
+      "rel_l2": "4.7331507e-07",
+      "max_abs": "1.2660792e-06",
+      "sha256": "9ea76ae2edd4b48190eef7f889b9dcbf040c11409d434c611c2130459533e121"
+    },
+    "v3": {
+      "tensor": "token_embd.weight",
+      "type": "q6_K",
+      "positions": "2",
+      "rows": "248320",
+      "indexed": "0",
+      "median_ms": "5.990",
+      "weight_GBs": "87.057",
+      "rel_l2": "4.7331507e-07",
+      "max_abs": "1.2660792e-06",
+      "sha256": "9ea76ae2edd4b48190eef7f889b9dcbf040c11409d434c611c2130459533e121"
+    },
+    "identical": true
+  },
+  {
+    "v2": {
+      "tensor": "token_embd.weight",
+      "type": "q6_K",
+      "positions": "4",
+      "rows": "248320",
+      "indexed": "0",
+      "median_ms": "6.373",
+      "weight_GBs": "81.825",
+      "rel_l2": "4.442099e-07",
+      "max_abs": "1.3939794e-06",
+      "sha256": "8e1a2673d6713f590ef80bf07757a0b5cd6e4b595982d7aea5ba25c3da8c95dc"
+    },
+    "v3": {
+      "tensor": "token_embd.weight",
+      "type": "q6_K",
+      "positions": "4",
+      "rows": "248320",
+      "indexed": "0",
+      "median_ms": "6.034",
+      "weight_GBs": "86.422",
+      "rel_l2": "4.442099e-07",
+      "max_abs": "1.3939794e-06",
+      "sha256": "8e1a2673d6713f590ef80bf07757a0b5cd6e4b595982d7aea5ba25c3da8c95dc"
+    },
+    "identical": true
+  },
+  {
+    "v2": {
+      "tensor": "token_embd.weight",
+      "type": "q6_K",
+      "positions": "8",
+      "rows": "248320",
+      "indexed": "0",
+      "median_ms": "6.458",
+      "weight_GBs": "80.748",
+      "rel_l2": "4.4010745e-07",
+      "max_abs": "1.5806824e-06",
+      "sha256": "020b397eff22c9c10e074cc74f5578a554759065de91c306cd3bbaca9669d4a0"
+    },
+    "v3": {
+      "tensor": "token_embd.weight",
+      "type": "q6_K",
+      "positions": "8",
+      "rows": "248320",
+      "indexed": "0",
+      "median_ms": "6.125",
+      "weight_GBs": "85.138",
+      "rel_l2": "4.4010745e-07",
+      "max_abs": "1.5806824e-06",
+      "sha256": "020b397eff22c9c10e074cc74f5578a554759065de91c306cd3bbaca9669d4a0"
+    },
+    "identical": true
+  },
+  {
+    "v2": {
+      "tensor": "token_embd.weight",
+      "type": "q6_K",
+      "positions": "16",
+      "rows": "248320",
+      "indexed": "0",
+      "median_ms": "12.903",
+      "weight_GBs": "40.415",
+      "rel_l2": "4.6213322e-07",
+      "max_abs": "1.7775699e-06",
+      "sha256": "d1b061fe24b8e49cead1243b474a11ce24472952aae14b6b4e73d35791badbda"
+    },
+    "v3": {
+      "tensor": "token_embd.weight",
+      "type": "q6_K",
+      "positions": "16",
+      "rows": "248320",
+      "indexed": "0",
+      "median_ms": "12.444",
+      "weight_GBs": "41.905",
+      "rel_l2": "4.6213322e-07",
+      "max_abs": "1.7775699e-06",
+      "sha256": "d1b061fe24b8e49cead1243b474a11ce24472952aae14b6b4e73d35791badbda"
+    },
+    "identical": true
+  }
+]

@@ -14,6 +14,7 @@
 #include <numeric>
 #include <random>
 #include <vector>
+#include <string>
 
 static bool run(ggml_backend_t backend, gguf_context * file, FILE * fp, const char * tensor, int n, int take) {
     const auto id = gguf_find_tensor(file, tensor);
@@ -80,6 +81,15 @@ static bool run(ggml_backend_t backend, gguf_context * file, FILE * fp, const ch
     std::vector<float> f(k);
     std::vector<float> computed(rows*n);
     ggml_backend_tensor_get(y, computed.data(), 0, ggml_nbytes(y));
+    // Optional full-output comparison between two separate Metal dispatches.
+    if (const char * dir = std::getenv("POODLE_DUMP_DIR")) {
+        const std::string path = std::string(dir) + "/" + tensor + "-" +
+                                 std::to_string(n) + "-" + std::to_string(take) + ".bin";
+        FILE * raw = std::fopen(path.c_str(), "wbx");
+        GGML_ASSERT(raw);
+        GGML_ASSERT(std::fwrite(computed.data(), 1, ggml_nbytes(y), raw) == ggml_nbytes(y));
+        GGML_ASSERT(std::fclose(raw) == 0);
+    }
     // Check a fixed sample spanning the matrix, including both boundaries.
     int checks = std::min(rows, 1024);
     for (int t = 0; t < checks; ++t) {
