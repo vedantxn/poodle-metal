@@ -2,7 +2,7 @@
 
 Native speculative inference for **LoyalAI Underdog Poodle 4B on Apple Silicon**. This research fork of [llama.cpp](https://github.com/ggml-org/llama.cpp/tree/3e09b6332076c062356d4fd3201247cb2d2b8d7d) combines prompt-derived guesses with DFlash, verifies them against the full target vocabulary and accelerates quantized matrix products in Metal.
 
-**[Read the research paper](output/pdf/poodle-metal.pdf)** · [Results and limitations](poodle/V5.md) · [Build and run](poodle/README.md) · [LaTeX source](poodle/paper/poodle-metal.tex) · [Replication archive](output/pdf/poodle-metal-replication.zip)
+**[Explore the study](https://vedantxn.github.io/poodle-metal/)** · [Research paper](output/pdf/poodle-metal.pdf) · [Results and limitations](poodle/V5.md) · [Build and run](poodle/README.md) · [LaTeX source](poodle/paper/poodle-metal.tex) · [Replication archive](output/pdf/poodle-metal-replication.zip)
 
 ## Results on one M4 MacBook Air
 
