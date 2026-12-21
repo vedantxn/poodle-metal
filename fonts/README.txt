@@ -1,0 +1,1 @@
+The two unmodified Latin Modern Roman fonts are from the Latin Modern distribution by B. Jackowski and J. M. Nowacki. The original distribution, documentation, and full manifest are at https://ctan.org/pkg/lm. See GUST-FONT-LICENSE.txt and https://www.latex-project.org/lppl/lppl-1-3c/.
