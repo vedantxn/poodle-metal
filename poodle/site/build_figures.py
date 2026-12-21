@@ -1,4 +1,4 @@
-"""Refresh the two static figures from the checked-in V5 benchmark files.
+"""Refresh the static forest plot from the checked-in V5 benchmark files.
 
 Run with Python 3.11 or later. No model, GPU, browser, or network required.
 """
@@ -46,48 +46,27 @@ def benchmark():
         assert math.isclose(geometric_mean(b / a for a, b in points[key]), expected)
     return points, summaries
 
-def chart(points):
-    # The two endpoint coordinates encode the recorded medians. The connecting
-    # curves only indicate pairings. There are no intermediate observations.
-    for key in NAMES:
-        if key == "all":
-            continue
-        pairs = points[key]
-        wins = sum(b > a for a, b in pairs)
-        yield f'<g data-series="{key}" data-wins="{wins}" aria-hidden="true">'
-        for a, b in sorted(pairs):
-            y1, y2 = 320 - a * 2, 320 - b * 2
-            assert 0 <= y1 <= 320 and -12 <= y2 <= 320
-            yield (f'  <path d="M0 {y1:.2f}C221 {y1:.2f} 279 {y2:.2f} 500 {y2:.2f}"/>')
-        yield "</g>"
-
 def table(summaries):
     for key, title in NAMES.items():
-        stats = summaries[key]
-        a, b = (stats[arm]["tps"] for arm in ("stock", "v5"))
-        c, d = (stats[arm]["mean_ms"] for arm in ("stock", "v5"))
-        rate = f"{b/a:.4f}×"
-        time = f"−{100*(1-d/c):.1f}%"
-        yield (f'<tr data-tps="{a:.8f},{b:.8f}" data-ms="{c:.8f},{d:.8f}" '
-               f'data-rate="{rate}" data-time="{time}">')
-        yield f'  <th scope="row">{title}</th>'
-        yield ('  <td class="range"><div class="bar" style="'
-               f'--base:{a/1.6:.3f}%;--v5:{b/1.6:.3f}%">'
-               '<i class="baseline"></i><i class="candidate"></i></div></td>')
-        yield f'  <td>{a:.2f}</td><td>{b:.2f}</td><td>{rate}</td>'
-        yield "</tr>"
+        ratio, lo, hi = summaries[key]['v5']['vs_stock']['predicted_per_second']
+        assert 1 <= lo < ratio < hi <= 2
+        # An x coordinate of zero is parity. The last gridline is 2x.
+        style = f"--mid:{(ratio-1)*100:.4f}%;--lo:{(lo-1)*100:.4f}%;--width:{(hi-lo)*100:.4f}%"
+        yield (f'<tr><th scope="row">{title}</th>'
+               f'<td class="plot" style="{style}"><i></i></td>'
+               f'<td>{ratio:.3f}×</td><td class="ci">[{lo:.3f}, {hi:.3f}]</td></tr>')
+
 
 def main():
-    points, summaries = benchmark()
+    _, summaries = benchmark()
     path = SITE / "index.html"
     html = path.read_text()
-    for label, lines, width in (("lines", chart(points), 12), ("rows", table(summaries), 14)):
-        start = f"<!-- measured-{label} -->"
-        end = f"<!-- end-{label} -->"
-        block = ("\n" + " " * width).join([start, *lines, end])
-        html, n = re.subn(start + "(?:.*?" + end + ")?", block, html, flags=re.DOTALL)
-        assert n == 1
+    start, end = "<!-- measured-rows -->", "<!-- end-rows -->"
+    block = ("\n" + " " * 8).join([start, *table(summaries), end])
+    html, n = re.subn(start + ".*?" + end, block, html, flags=re.DOTALL)
+    assert n == 1
     path.write_text(html)
+
 
 if __name__ == "__main__":
     main()
